@@ -2,9 +2,9 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { requireUser } from "@/lib/auth";
 import { fmtDayNum, fmtShort, fmtWeekday, isYmd, todayLondon } from "@/lib/dates";
-import { listTimesheetOnlyPeople, loadTimesheet, totals } from "@/lib/timesheets";
+import { listTimesheetManage, loadTimesheet, totals } from "@/lib/timesheets";
 import { fmtHours, MAX_EDIT_DAYS, MAX_SPAN_DAYS, parsePeriod } from "@/lib/timesheets-shared";
-import { addTimesheetPerson, saveHours, setTimesheetPersonActive } from "./actions";
+import { addTimesheetPerson, deleteTimesheetPerson, saveHours, setTimesheetPersonActive, setTimesheetStaffVisible } from "./actions";
 
 type Search = { view?: string; date?: string; from?: string; to?: string; error?: string; done?: string; who?: string; day?: string };
 
@@ -19,7 +19,7 @@ export default async function TimesheetsPage({ searchParams }: { searchParams: S
 
   const today = todayLondon();
   const period = parsePeriod(searchParams, today);
-  const [sheet, onlyPeople] = await Promise.all([loadTimesheet(period.from, period.to), listTimesheetOnlyPeople()]);
+  const [sheet, manage] = await Promise.all([loadTimesheet(period.from, period.to), listTimesheetManage()]);
   const sum = totals(sheet, period.days);
   const editable = period.days.length <= MAX_EDIT_DAYS;
   const pdfHref = `/timesheets/pdf?from=${period.from}&to=${period.to}`;
@@ -35,13 +35,16 @@ export default async function TimesheetsPage({ searchParams }: { searchParams: S
           ? "Enter the person's name."
           : searchParams.error === "persondup"
             ? `There is already someone called "${(searchParams.who ?? "that name").slice(0, 80)}" (a staff account or another timesheet person). Use a different name, for example add a surname or initial.`
-            : searchParams.error === "personmissing"
+            : searchParams.error === "confirmdelete"
+              ? "Tick the box to confirm before deleting a person. Nothing was deleted."
+              : searchParams.error === "personmissing"
               ? "That person no longer exists, or it was already changed."
               : undefined;
   const DONE: Record<string, string> = {
     saved: "Hours saved.",
     personadded: "Person added. They now have a row on the timesheet below.",
     personremoved: "Person removed from the timesheet. Their saved hours are kept and still show for the periods they were worked in.",
+    persondeleted: "Person deleted, together with all their saved hours.",
     personrestored: "Person added back to the timesheet.",
   };
   const done = searchParams.done ? DONE[searchParams.done] : undefined;
@@ -100,9 +103,10 @@ export default async function TimesheetsPage({ searchParams }: { searchParams: S
       </div>
 
       <details className="rounded-lg border border-line bg-surface-raised p-4">
-        <summary className="cursor-pointer font-semibold">People without a staff account ({onlyPeople.filter((o) => o.active).length})</summary>
+        <summary className="cursor-pointer font-semibold">Add or remove people ({manage.filter((m) => m.onSheet).length} on the timesheet)</summary>
         <p className="mt-2 text-sm text-ink-muted">
-          Add someone who needs hours recording but has no portal login. They cannot sign in and do not appear anywhere else in the portal. Only administrators see them, here and in the PDF.
+          Add someone who needs hours recording but has no portal login. They cannot sign in and do not appear anywhere else in the portal.
+          Only administrators see them, here and in the PDF.
         </p>
         <form action={addTimesheetPerson} className="mt-3 flex flex-wrap items-end gap-3">
           {ctx}
@@ -111,22 +115,48 @@ export default async function TimesheetsPage({ searchParams }: { searchParams: S
           </label>
           <button className={primary}>Add to timesheet</button>
         </form>
-        {onlyPeople.length > 0 && (
-          <ul className="mt-4 flex flex-col gap-2">
-            {onlyPeople.map((o) => (
-              <li key={o.id} className="flex flex-wrap items-center gap-3 border-t border-line pt-2 text-sm">
-                <span className="font-medium">{o.name}</span>
-                {!o.active && <span className="rounded border border-line px-2 py-0.5 text-xs font-semibold text-ink-muted">Removed</span>}
-                <form action={setTimesheetPersonActive.bind(null, o.id, !o.active)} className="ml-auto">
+        <h2 className="mt-5 text-sm font-semibold">Remove people from the timesheet</h2>
+        <p className="mt-1 text-sm text-ink-muted">
+          Removing keeps all saved hours: they still show, and are still counted, for any period they were worked in. Staff accounts are not affected.
+          Only people added without a staff account can be deleted for good.
+        </p>
+        <ul className="mt-3 flex flex-col gap-2">
+          {manage.map((m) => (
+            <li key={m.id} className="flex flex-col gap-2 border-t border-line pt-2 text-sm">
+              <div className="flex flex-wrap items-center gap-3">
+                <span className="font-medium">{m.name}</span>
+                {!m.account && <span className="rounded border border-line px-2 py-0.5 text-xs font-semibold text-ink-muted">No staff account</span>}
+                {!m.onSheet && <span className="rounded border border-line px-2 py-0.5 text-xs font-semibold text-ink-muted">Removed</span>}
+                <form
+                  action={(m.account ? setTimesheetStaffVisible : setTimesheetPersonActive).bind(null, m.id, !m.onSheet)}
+                  className="ml-auto"
+                >
                   {ctx}
                   <button className="rounded border border-line px-3 py-1.5 text-sm hover:bg-brand-soft">
-                    {o.active ? "Remove from timesheet" : "Add back"}<span className="sr-only">: {o.name}</span>
+                    {m.onSheet ? "Remove from timesheet" : "Add back"}<span className="sr-only">: {m.name}</span>
                   </button>
                 </form>
-              </li>
-            ))}
-          </ul>
-        )}
+              </div>
+              {!m.account && (
+                <details className="rounded border border-danger">
+                  <summary className="cursor-pointer px-3 py-2 font-medium text-danger">Delete permanently<span className="sr-only"> {m.name}</span></summary>
+                  <form action={deleteTimesheetPerson.bind(null, m.id)} className="flex flex-col gap-3 border-t border-line p-3">
+                    {ctx}
+                    <p>
+                      This deletes <strong>{m.name}</strong>
+                      {m.days > 0 ? <> and all <strong>{m.days} {m.days === 1 ? "day" : "days"} of saved hours</strong>. Those hours will no longer appear in any period or PDF</> : " (no hours are saved for them)"}. It cannot be undone.
+                      {m.onSheet && m.days > 0 && " To stop them appearing but keep their hours, use Remove from timesheet instead."}
+                    </p>
+                    <label className="flex min-h-11 items-center gap-2">
+                      <input type="checkbox" name="confirm_delete" required className="h-5 w-5 accent-brand-text" /> Yes, permanently delete {m.name}
+                    </label>
+                    <button className="self-start rounded border border-danger bg-white px-4 py-2 font-medium text-danger hover:bg-surface">Delete permanently</button>
+                  </form>
+                </details>
+              )}
+            </li>
+          ))}
+        </ul>
       </details>
 
       {sheet.people.length === 0 ? (
@@ -156,7 +186,7 @@ export default async function TimesheetsPage({ searchParams }: { searchParams: S
                 {sheet.people.map((p) => (
                   <tr key={p.id}>
                     <th scope="row" className="sticky left-0 z-10 border-b border-r border-line bg-surface-raised px-2 py-2 text-left text-sm font-medium">
-                      {p.name}{!p.account && noAccount}{!p.active && <span className="block text-xs font-normal text-ink-muted">{p.account ? "Inactive" : "Removed"}</span>}
+                      {p.name}{!p.account && noAccount}{p.status && <span className="block text-xs font-normal text-ink-muted">{p.status}</span>}
                     </th>
                     {period.days.map((d) => {
                       const v = sheet.hours.get(`${p.id}|${d}`);
@@ -204,7 +234,7 @@ export default async function TimesheetsPage({ searchParams }: { searchParams: S
               <tbody>
                 {sheet.people.map((p) => (
                   <tr key={p.id} className="border-t border-line">
-                    <th scope="row" className="px-3 py-2 text-left font-medium">{p.name}{!p.account && " (no staff account)"}{!p.active && (p.account ? " (inactive)" : " (removed)")}</th>
+                    <th scope="row" className="px-3 py-2 text-left font-medium">{p.name}{!p.account && " (no staff account)"}{p.status && ` (${p.status.toLowerCase()})`}</th>
                     <td className="px-3 py-2 text-right">{sum.perPerson.get(p.id)!.daysWorked}</td>
                     <td className="px-3 py-2 text-right">{fmtHours(sum.perPerson.get(p.id)!.hours)}</td>
                   </tr>

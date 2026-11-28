@@ -122,3 +122,38 @@ export async function setTimesheetPersonActive(personId: string, active: boolean
   revalidatePath("/timesheets");
   redirect(backTo(fd, res.rowCount ? `done=${active ? "personrestored" : "personremoved"}` : "error=personmissing"));
 }
+
+/** Takes a staff member (someone with an account) off the timesheet, or puts them back. Their account is untouched and saved hours are kept. */
+export async function setTimesheetStaffVisible(userId: string, visible: boolean, fd: FormData) {
+  await requireAdmin();
+  if (!/^[0-9a-f-]{36}$/i.test(userId)) redirect(backTo(fd, "error=personmissing"));
+  const res = await db().query("UPDATE users SET timesheet_hidden = $2 WHERE id = $1 AND timesheet_hidden = $3", [userId, !visible, visible]);
+  revalidatePath("/timesheets");
+  redirect(backTo(fd, res.rowCount ? `done=${visible ? "personrestored" : "personremoved"}` : "error=personmissing"));
+}
+
+/**
+ * Permanently deletes a person who was added without a staff account, together with every hour saved for them.
+ * Admin only, and only with the confirmation ticked. Staff accounts cannot be deleted here (use "Remove from timesheet").
+ */
+export async function deleteTimesheetPerson(personId: string, fd: FormData) {
+  await requireAdmin();
+  if (!/^[0-9a-f-]{36}$/i.test(personId)) redirect(backTo(fd, "error=personmissing"));
+  if (fd.get("confirm_delete") !== "on") redirect(backTo(fd, "error=confirmdelete"));
+  const client = await db().connect();
+  let deleted = false;
+  try {
+    await client.query("BEGIN");
+    await client.query("DELETE FROM timesheet_entries WHERE person_id = $1", [personId]);
+    const res = await client.query("DELETE FROM timesheet_people WHERE id = $1", [personId]);
+    deleted = (res.rowCount ?? 0) > 0;
+    await client.query("COMMIT");
+  } catch (err) {
+    await client.query("ROLLBACK");
+    throw err;
+  } finally {
+    client.release();
+  }
+  revalidatePath("/timesheets");
+  redirect(backTo(fd, deleted ? "done=persondeleted" : "error=personmissing"));
+}

@@ -59,7 +59,7 @@ Built:
   **People without a staff account:** the "People without a staff account" box adds someone by name (migration 0018, table `timesheet_people`).
   They get a row like everyone else (labelled "No staff account", and "(no account)" in the PDF), cannot sign in, and appear nowhere else in
   the portal. Names that match a staff account or another timesheet person are refused. "Remove from timesheet" hides them from periods
-  where they have no hours; saved hours are never deleted, and "Add back" restores them
+  where they have no hours; saved hours are never deleted, and "Add back" restores them. The same box lists every active staff member, who can also be taken off the timesheet (migration 0021, `users.timesheet_hidden`; their account is untouched). Only people added without a staff account can be deleted for good, with a tick-box confirmation, which also deletes their saved hours
 - PostgreSQL migrations and a demo-data seed
 
 Not built yet: staff acknowledgement/signing of Health and Safety documents and policies,

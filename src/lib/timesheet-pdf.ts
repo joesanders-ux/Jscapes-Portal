@@ -87,7 +87,7 @@ export async function buildTimesheetPdf(input: PdfInput): Promise<Uint8Array> {
   const rule = (yy: number) => page.drawLine({ start: { x: M, y: yy }, end: { x: W - M, y: yy }, thickness: 0.5, color: LINE });
 
   const personName = (p: (typeof sheet.people)[number]) =>
-    p.name + (p.account ? "" : " (no account)") + (p.active ? "" : p.account ? " (inactive)" : " (removed)");
+    p.name + (p.account ? "" : " (no account)") + (p.status ? ` (${p.status.toLowerCase()})` : "");
 
   // ---- Page 1: totals by person
   newPage("Totals by person");
