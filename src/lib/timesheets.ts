@@ -5,11 +5,11 @@ import { db } from "./db";
 export type TimesheetPerson = {
   id: string;
   name: string;
-  /** On the timesheet normally. False for someone shown only because they have hours in this period. */
+  /** False for someone with a deactivated account, shown only because they have hours in this period. */
   active: boolean;
   account: boolean;
-  /** "Inactive" (account deactivated), "Removed" (taken off the timesheet), or null. */
-  status: "Inactive" | "Removed" | null;
+  /** "Inactive" (account deactivated), or null. */
+  status: "Inactive" | null;
 };
 export type Timesheet = {
   people: TimesheetPerson[];
@@ -18,20 +18,22 @@ export type Timesheet = {
 };
 
 /**
- * Everyone who should appear on a timesheet for the period: all active people, plus anyone now deactivated
- * who has hours in it (so an old period still adds up for payroll).
+ * Everyone who should appear on a timesheet for the period: all active people, plus anyone whose account is now
+ * deactivated who has hours in it (so an old period still adds up for payroll).
+ * Someone an admin has removed from the timesheet does not appear at all (grid, totals or PDF). Their saved hours are
+ * kept in the database and come back if they are added back.
  */
 export async function listTimesheetPeople(from: string, to: string): Promise<TimesheetPerson[]> {
   const { rows } = await db().query<TimesheetPerson>(
     `SELECT * FROM (
-     SELECT id, name, (active AND NOT timesheet_hidden) AS active, true AS account,
-            CASE WHEN NOT active THEN 'Inactive' WHEN timesheet_hidden THEN 'Removed' END AS status
+     SELECT id, name, active AS active, true AS account, CASE WHEN NOT active THEN 'Inactive' END AS status
        FROM users
-      WHERE (active AND NOT timesheet_hidden) OR id IN (SELECT user_id FROM timesheet_entries WHERE user_id IS NOT NULL AND day BETWEEN $1::date AND $2::date)
+      WHERE NOT timesheet_hidden
+        AND (active OR id IN (SELECT user_id FROM timesheet_entries WHERE user_id IS NOT NULL AND day BETWEEN $1::date AND $2::date))
      UNION ALL
-     SELECT id, name, active, false AS account, CASE WHEN NOT active THEN 'Removed' END AS status
+     SELECT id, name, active, false AS account, NULL AS status
        FROM timesheet_people
-      WHERE active OR id IN (SELECT person_id FROM timesheet_entries WHERE person_id IS NOT NULL AND day BETWEEN $1::date AND $2::date)
+      WHERE active
      ) p ORDER BY lower(name), account DESC`,
     [from, to]
   );

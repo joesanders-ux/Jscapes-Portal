@@ -43,7 +43,7 @@ export default async function TimesheetsPage({ searchParams }: { searchParams: S
   const DONE: Record<string, string> = {
     saved: "Hours saved.",
     personadded: "Person added. They now have a row on the timesheet below.",
-    personremoved: "Person removed from the timesheet. Their saved hours are kept and still show for the periods they were worked in.",
+    personremoved: "Person removed from the timesheet. Their saved hours are kept, and come back if you add them back.",
     persondeleted: "Person deleted, together with all their saved hours.",
     personrestored: "Person added back to the timesheet.",
   };
@@ -117,8 +117,8 @@ export default async function TimesheetsPage({ searchParams }: { searchParams: S
         </form>
         <h2 className="mt-5 text-sm font-semibold">Remove people from the timesheet</h2>
         <p className="mt-1 text-sm text-ink-muted">
-          Removing keeps all saved hours: they still show, and are still counted, for any period they were worked in. Staff accounts are not affected.
-          Only people added without a staff account can be deleted for good.
+          A removed person disappears from the timesheet, its totals and the PDF, for every period. Their saved hours are kept and come back if you add them back.
+          Staff accounts are not affected. Only people added without a staff account can be deleted for good.
         </p>
         <ul className="mt-3 flex flex-col gap-2">
           {manage.map((m) => (
