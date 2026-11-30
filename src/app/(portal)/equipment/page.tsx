@@ -1,19 +1,23 @@
 import Link from "next/link";
 import { db } from "@/lib/db";
 import { requireUser } from "@/lib/auth";
-import { monthlyEquipmentStatus } from "@/lib/equipment";
 import { CATEGORIES, CHECKLISTS, ITEMS, MAX_EQUIPMENT_IMAGES, MAX_EQUIPMENT_MANUALS, MAX_EQUIPMENT_UPLOAD_BYTES, RESULT_LABEL, isCategory, isItemKey, type CategoryKey, type Result } from "@/lib/equipment-shared";
 import { MAX_IMAGE_BYTES, MAX_UPLOAD_BYTES } from "@/lib/job-images-shared";
 import { MAX_PDF_BYTES, storageConfigured } from "@/lib/storage";
-import { CheckForm } from "./CheckForm";
-import { addEquipment, deleteEquipment, setEquipmentActive, updateEquipment, updateSpareParts } from "./actions";
+import { AddEquipmentForm } from "./AddEquipmentForm";
+import { EquipmentDashboard } from "./EquipmentDashboard";
+import { deleteEquipment, setEquipmentActive, updateEquipment, updateSpareParts } from "./actions";
 
-type Search = { q?: string; open?: string; n?: string; tab?: string; equipment?: string; category?: string; month?: string; issues?: string; error?: string; done?: string };
+type Search = { panel?: string; form?: string; item?: string; q?: string; open?: string; n?: string; tab?: string; equipment?: string; category?: string; month?: string; issues?: string; error?: string; done?: string };
 
 const ERRORS: Record<string, string> = {
   name: "Enter a name for the equipment.",
   category: "Choose a category.",
   missing: "That equipment no longer exists.",
+  chooseequipment: "Choose the equipment first.",
+  sparepart: "Enter the spare part.",
+  sparefull: "That item's spare parts list is full (2000 characters). Remove some lines in its Equipment list entry first.",
+  faultdesc: "Describe what is wrong.",
   confirmdelete: "Tick the box to confirm before deleting equipment. Nothing was deleted.",
   toobig: `That file is too big. Each manual must be ${MAX_PDF_BYTES / 1024 / 1024} MB or smaller.`,
   notpdf: "One of the files is not a PDF. Manuals must be PDF files. Nothing was saved.",
@@ -32,6 +36,9 @@ const DONE: Record<string, string> = {
   deactivated: "Equipment deactivated. It is hidden from the check form and reminders, and its past checks are kept.",
   restored: "Equipment restored to the active list.",
   spare: "Spare parts saved.",
+  sparelogged: "Spare part logged against the equipment.",
+  faultlogged: "Fault reported. Administrators have been notified.",
+  faultfixed: "Fault marked as fixed. It stays on record.",
   deleted: "Equipment deleted, together with its pictures, manuals and past checks.",
 };
 
@@ -48,7 +55,6 @@ const equipmentLabel = (e: { name: string; brand?: string; model_serial: string 
 };
 
 const TABS = [
-  { id: "check", label: "Submit a check" },
   { id: "history", label: "History" },
   { id: "assets", label: "Equipment list" },
 ];
@@ -56,13 +62,18 @@ const TABS = [
 export default async function EquipmentPage({ searchParams }: { searchParams: Search }) {
   const user = await requireUser();
   const isAdmin = user.role === "admin";
-  const tab = TABS.some((t) => t.id === searchParams.tab) ? searchParams.tab! : "check";
+  const tab = TABS.some((t) => t.id === searchParams.tab) ? searchParams.tab! : "history";
   const error = searchParams.error ? ERRORS[searchParams.error] : undefined;
   const done = searchParams.done ? DONE[searchParams.done] : undefined;
 
   return (
     <div className="flex flex-col gap-6">
       <h1 className="text-2xl font-semibold">Equipment Maintenance</h1>
+
+      {error && <p role="alert" className="rounded border border-danger bg-white p-3 text-sm text-danger">{error}</p>}
+      {done && <p role="status" className="rounded border border-brand bg-brand-soft p-3 text-sm">{done}</p>}
+
+      <EquipmentDashboard params={searchParams} isAdmin={isAdmin} />
 
       <nav aria-label="Equipment maintenance sections" className="flex gap-2 overflow-x-auto border-b border-line">
         {TABS.map((t) => (
@@ -77,66 +88,9 @@ export default async function EquipmentPage({ searchParams }: { searchParams: Se
         ))}
       </nav>
 
-      {error && <p role="alert" className="rounded border border-danger bg-white p-3 text-sm text-danger">{error}</p>}
-      {done && <p role="status" className="rounded border border-brand bg-brand-soft p-3 text-sm">{done}</p>}
-
-      {tab === "check" && <CheckTab isAdmin={isAdmin} preselect={searchParams.equipment} nonce={searchParams.n ?? ""} />}
       {tab === "history" && <HistoryTab search={searchParams} />}
       {tab === "assets" && <AssetsTab isAdmin={isAdmin} q={(searchParams.q ?? "").trim().slice(0, 100)} openId={searchParams.open} nonce={searchParams.n ?? ""} formKey={searchParams.done === "added" ? `added-${searchParams.n ?? ""}` : "form"} />}
     </div>
-  );
-}
-
-async function CheckTab({ isAdmin, preselect, nonce }: { isAdmin: boolean; preselect?: string; nonce: string }) {
-  const { items, due, monthLabel } = await monthlyEquipmentStatus();
-  const defaultEquipment = uuid(preselect) && items.some((e) => e.id === preselect) ? preselect : undefined;
-  const preselectedItem = items.find((e) => e.id === defaultEquipment);
-
-  return (
-    <>
-      {items.length === 0 ? (
-        <p className="rounded border border-line bg-surface-raised p-4">
-          No equipment has been added yet.{isAdmin ? " Add it under the Equipment list tab." : " Ask an administrator to add it."}
-        </p>
-      ) : due.length > 0 ? (
-        <section aria-labelledby="due" className="rounded-lg border border-warn bg-white p-4">
-          <h2 id="due" className="font-semibold text-warn">Monthly equipment checks due for {monthLabel}</h2>
-          <p className="mt-1 text-sm">{due.length} of {items.length} {items.length === 1 ? "item has" : "items have"} not had a check recorded this month:</p>
-          <ul className="mt-2 flex flex-col gap-1">
-            {due.map((e) => (
-              <li key={e.id} className="flex flex-wrap items-center gap-x-3 text-sm">
-                <span className="font-medium">{equipmentLabel(e)}</span>
-                {e.category !== "general" && <span className="text-ink-muted">{CATEGORIES[e.category].label}</span>}
-                <Link href={`/equipment?equipment=${e.id}`} className="text-brand-text underline">Check this item<span className="sr-only">: {e.name}</span></Link>
-              </li>
-            ))}
-          </ul>
-        </section>
-      ) : (
-        <p role="status" className="rounded border border-brand bg-brand-soft p-3 text-sm">
-          All {items.length} {items.length === 1 ? "item has" : "items have"} had a check recorded for {monthLabel}.
-        </p>
-      )}
-
-      {/* Always shown: pick a checklist, then choose the equipment, tick what was done and add notes. */}
-      <section aria-labelledby="new-check" className="flex flex-col gap-3">
-        <h2 id="new-check" className="text-xl font-semibold">Submit a check</h2>
-        {items.length === 0 && <p className="text-sm text-ink-muted">There is no equipment to check yet.</p>}
-        {CHECKLISTS.map((key) => (
-          // Opened automatically when someone arrives from a "Check this item" link for equipment of this type.
-          <details key={`${key}-${nonce}`} open={preselectedItem?.category === key} className="rounded-lg border border-line bg-surface-raised">
-            <summary className="cursor-pointer p-4 text-lg font-semibold">{CATEGORIES[key].label}</summary>
-            <div className="border-t border-line p-4">
-              <CheckForm
-                checklist={key}
-                equipment={items.map((e) => ({ id: e.id, label: equipmentLabel(e) }))}
-                defaultEquipment={preselectedItem?.category === key ? defaultEquipment : undefined}
-              />
-            </div>
-          </details>
-        ))}
-      </section>
-    </>
   );
 }
 
@@ -295,45 +249,16 @@ async function AssetsTab({ isAdmin, formKey, openId, q, nonce }: { isAdmin: bool
     [isAdmin, q ? `%${q.replace(/[\\%_]/g, "\\$&")}%` : ""]
   );
   const total = (await db().query<{ n: number }>("SELECT count(*)::int AS n FROM equipment WHERE active OR $1::boolean", [isAdmin])).rows[0].n;
-  const storage = storageConfigured();
 
   return (
     <>
-      {isAdmin && (
-        // Collapsed to keep the list in view. It stays open after an item is added, empty, ready for the next one.
-        <details key={formKey} open={formKey !== "form"} className="group rounded-lg border border-line bg-surface-raised">
+      {/* Anyone signed in can add equipment. Collapsed to keep the list in view; it stays open, and empty, after an item is added. */}
+      <details key={formKey} open={formKey !== "form"} className="group rounded-lg border border-line bg-surface-raised">
         <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 px-4 py-3 font-semibold [&::-webkit-details-marker]:hidden">
           <span aria-hidden="true" className="inline-block transition-transform group-open:rotate-90">▸</span> Add equipment
         </summary>
-        <form action={addEquipment} className="flex flex-col gap-3 border-t border-line p-4">
-          <div className="grid gap-3 sm:grid-cols-2">
-            <label className="flex flex-col gap-1 text-sm font-medium">Equipment name
-              <input name="name" required maxLength={120} className={field} />
-            </label>
-            <label className="flex flex-col gap-1 text-sm font-medium">Brand (optional)
-              <input name="brand" maxLength={100} className={field} />
-            </label>
-            <label className="flex flex-col gap-1 text-sm font-medium">Model / serial number
-              <input name="model_serial" maxLength={200} className={field} />
-            </label>
-            <label className="flex flex-col gap-1 text-sm font-medium">Manuals (PDF, optional, up to {MAX_EQUIPMENT_MANUALS})
-              <input type="file" name="manual" accept="application/pdf,.pdf" multiple className={field} />
-            </label>
-          </div>
-          <label className="flex flex-col gap-1 text-sm font-medium">Pictures (optional, up to {MAX_EQUIPMENT_IMAGES}, JPEG, PNG or WebP)
-            <input type="file" name="images" accept="image/jpeg,image/png,image/webp" multiple className={field} />
-          </label>
-          <label className="flex flex-col gap-1 text-sm font-medium">Spare parts (optional)
-            <textarea name="spare_parts" rows={2} maxLength={2000} className={field} />
-          </label>
-          <label className="flex flex-col gap-1 text-sm font-medium">Notes (optional)
-            <textarea name="notes" rows={2} maxLength={2000} className={field} />
-          </label>
-          {!storage && <p className="text-sm text-warn">File storage is not set up yet, so manuals and pictures cannot be uploaded. Set <code>FILES_DIR</code> to a mounted volume first.</p>}
-          <button className={primary}>Add equipment</button>
-        </form>
-        </details>
-      )}
+        <AddEquipmentForm className="border-t border-line p-4" />
+      </details>
 
       {total > 0 && (
         <form method="get" role="search" className="flex flex-wrap items-end gap-3">

@@ -8,6 +8,7 @@ import { requireAdmin, requireUser } from "@/lib/auth";
 import { CATEGORIES, ITEMS, MAX_CHECK_PHOTOS, MAX_EQUIPMENT_IMAGES, MAX_EQUIPMENT_MANUALS, MAX_EQUIPMENT_UPLOAD_BYTES, isChecklist, isOptionalItem, type Result } from "@/lib/equipment-shared";
 import { processImage, type ProcessedImage } from "@/lib/job-images";
 import { MAX_IMAGE_BYTES, MAX_UPLOAD_BYTES } from "@/lib/job-images-shared";
+import { fmtDmy, todayLondon } from "@/lib/dates";
 import { deleteFile, readPdfUpload, saveFile, storageConfigured } from "@/lib/storage";
 
 export type CheckState = { error?: string };
@@ -184,16 +185,20 @@ async function storeManuals(client: PoolClient, equipmentId: string, manuals: Ma
 }
 
 export async function addEquipment(fd: FormData) {
-  const admin = await requireAdmin();
+  // Anyone signed in can log new equipment (from the dashboard or the list). Editing and deleting stay admin only.
+  const user = await requireUser();
+  // Opened from the dashboard panel: errors return to that panel, and success to the dashboard.
+  const fromDashboard = fd.get("from") === "dashboard";
+  const BACK = fromDashboard ? "/equipment?panel=equipment" : ASSETS;
   const f = readFields(fd);
-  if (!f.name) redirect(`${ASSETS}&error=name`);
+  if (!f.name) redirect(`${BACK}&error=name`);
   const category = "general"; // no category is chosen when adding: new equipment gets the general checklist
 
-  if (uploadTooBig(fd)) redirect(`${ASSETS}&error=manualtotal`);
+  if (uploadTooBig(fd)) redirect(`${BACK}&error=manualtotal`);
   const pdfs = await readManuals(fd, 0);
-  if ("error" in pdfs) redirect(`${ASSETS}&error=${pdfs.error}`);
+  if ("error" in pdfs) redirect(`${BACK}&error=${pdfs.error}`);
   const imgs = await readEquipmentImages(fd, 0);
-  if ("error" in imgs) redirect(`${ASSETS}&error=${imgs.error}`);
+  if ("error" in imgs) redirect(`${BACK}&error=${imgs.error}`);
 
   const saved: string[] = [];
   const client = await db().connect();
@@ -208,7 +213,7 @@ export async function addEquipment(fd: FormData) {
     // Tell everyone else who is active, in the same transaction as the item. ref_id is the item, so it can be cleared on delete.
     await client.query(
       "INSERT INTO notifications (user_id, message, link, ref_id) SELECT id, $2, '/equipment?tab=assets', $3 FROM users WHERE active AND id <> $1",
-      [admin.id, `New equipment added: ${f.name}`, row.rows[0].id]
+      [user.id, `New equipment added: ${f.name}`, row.rows[0].id]
     );
     await client.query("COMMIT");
   } catch (err) {
@@ -221,7 +226,7 @@ export async function addEquipment(fd: FormData) {
   revalidatePath("/equipment");
   revalidatePath("/");
   // `n` changes every time, so the page treats the Add form as a new one and shows it empty, ready for the next item.
-  redirect(`${ASSETS}&done=added&n=${Date.now()}`);
+  redirect(fromDashboard ? `/equipment?done=added&n=${Date.now()}` : `${ASSETS}&done=added&n=${Date.now()}`);
 }
 
 /** Edits the details. The category is fixed. New manuals and pictures are added to the existing ones; ticked ones are removed. */
@@ -310,6 +315,7 @@ export async function deleteEquipment(id: string, fd: FormData) {
   try {
     await client.query("BEGIN");
     // Check answers and check photos go with their check (ON DELETE CASCADE); equipment pictures go with the item.
+    await client.query("DELETE FROM notifications WHERE ref_id IN (SELECT id FROM equipment_faults WHERE equipment_id = $1)", [id]);
     await client.query("DELETE FROM equipment_checks WHERE equipment_id = $1", [id]);
     await client.query("DELETE FROM equipment WHERE id = $1", [id]);
     await client.query("DELETE FROM notifications WHERE ref_id = $1", [id]);
@@ -348,4 +354,70 @@ export async function updateSpareParts(id: string, fd: FormData) {
   if (!res.rowCount) redirect(`${ASSETS}&error=missing`);
   revalidatePath("/equipment");
   redirect(`${ASSETS}&done=spare&open=${id}&n=${Date.now()}`);
+}
+
+// ---- Dashboard actions: log a spare part, report a fault, mark a fault fixed ----
+
+/**
+ * Logs a spare part against an item by adding a dated line to its spare-parts list. Anyone signed in can do this.
+ * It is one statement, so two people logging at the same moment cannot overwrite each other's line.
+ */
+export async function logSparePart(fd: FormData) {
+  const user = await requireUser();
+  const id = String(fd.get("equipment") ?? "");
+  const part = String(fd.get("part") ?? "").replace(/\s+/g, " ").trim().slice(0, 300);
+  const back = (q: string) => `/equipment?panel=spare${uuid(id) ? `&equipment=${id}` : ""}&${q}#panel`;
+  if (!uuid(id)) redirect(back("error=chooseequipment"));
+  if (!part) redirect(back("error=sparepart"));
+  const line = `${fmtDmy(todayLondon())}: ${part} (logged by ${user.name})`;
+  const res = await db().query(
+    `UPDATE equipment
+        SET spare_parts = CASE WHEN spare_parts = '' THEN $2 ELSE spare_parts || E'\n' || $2 END,
+            spare_parts_updated_at = now(), spare_parts_updated_by = $3
+      WHERE id = $1 AND active AND length(spare_parts) + length($2) + 1 <= 2000`,
+    [id, line, user.id]
+  );
+  if (!res.rowCount) {
+    const exists = await db().query("SELECT 1 FROM equipment WHERE id = $1 AND active", [id]);
+    redirect(back(exists.rows[0] ? "error=sparefull" : "error=missing"));
+  }
+  revalidatePath("/equipment");
+  redirect(`/equipment?done=sparelogged&n=${Date.now()}`);
+}
+
+/** Reports a fault on an item. Anyone signed in can. Active admins (other than the reporter) are notified. */
+export async function reportFault(fd: FormData) {
+  const user = await requireUser();
+  const id = String(fd.get("equipment") ?? "");
+  const description = String(fd.get("description") ?? "").trim().slice(0, 2000);
+  const back = (q: string) => `/equipment?panel=fault${uuid(id) ? `&equipment=${id}` : ""}&${q}#panel`;
+  if (!uuid(id)) redirect(back("error=chooseequipment"));
+  if (!description) redirect(back("error=faultdesc"));
+  const item = await db().query<{ name: string }>("SELECT name FROM equipment WHERE id = $1 AND active", [id]);
+  if (!item.rows[0]) redirect(back("error=missing"));
+  // One statement: the fault and the admin notifications are created together, or not at all.
+  await db().query(
+    `WITH f AS (INSERT INTO equipment_faults (equipment_id, description, reported_by) VALUES ($1, $2, $3) RETURNING id)
+     INSERT INTO notifications (user_id, message, link, ref_id)
+     SELECT u.id, $4, '/equipment', f.id FROM users u, f WHERE u.active AND u.role = 'admin' AND u.id <> $3`,
+    [id, description, user.id, `Fault reported: ${item.rows[0].name}`]
+  );
+  revalidatePath("/equipment");
+  revalidatePath("/", "layout");
+  redirect(`/equipment?done=faultlogged&n=${Date.now()}`);
+}
+
+/** Marks a fault fixed. Admin only. The fault stays on record, and its notifications are cleared. */
+export async function resolveFault(faultId: string, fd: FormData) {
+  const admin = await requireAdmin();
+  if (!uuid(faultId)) redirect("/equipment?error=missing");
+  const note = String(fd.get("note") ?? "").trim().slice(0, 500);
+  const res = await db().query(
+    "UPDATE equipment_faults SET resolved_at = now(), resolved_by = $2, resolution_note = $3 WHERE id = $1 AND resolved_at IS NULL",
+    [faultId, admin.id, note]
+  );
+  await db().query("DELETE FROM notifications WHERE ref_id = $1", [faultId]);
+  revalidatePath("/equipment");
+  revalidatePath("/", "layout");
+  redirect(res.rowCount ? `/equipment?done=faultfixed&n=${Date.now()}` : "/equipment?error=missing");
 }

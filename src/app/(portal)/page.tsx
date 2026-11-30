@@ -2,7 +2,8 @@ import Link from "next/link";
 import { db } from "@/lib/db";
 import { requireUser } from "@/lib/auth";
 import { monthlyVanStatus } from "@/lib/vans";
-import { monthlyEquipmentStatus } from "@/lib/equipment";
+import { equipmentFormsDue } from "@/lib/equipment";
+import { CATEGORIES } from "@/lib/equipment-shared";
 import { availabilityReminder, pendingChangeRequestCount } from "@/lib/availability";
 import { hiddenShiftSummary, unreadNotifications } from "@/lib/shifts";
 import { markAllNotificationsRead, markNotificationRead } from "@/app/(portal)/notifications/actions";
@@ -20,9 +21,9 @@ export default async function DashboardPage() {
   const isAdmin = user.role === "admin";
   // The first word of their name, so "Sam Staff" is greeted as "Sam". Falls back to the whole name.
   const firstName = user.name.trim().split(/\s+/)[0] || user.name;
-  const [vanStatus, equipmentStatus, reminder, pendingRequests, notifications, hiddenShifts] = await Promise.all([
+  const [vanStatus, equipmentForms, reminder, pendingRequests, notifications, hiddenShifts] = await Promise.all([
     monthlyVanStatus(),
-    monthlyEquipmentStatus(),
+    equipmentFormsDue(),
     availabilityReminder(user.id),
     isAdmin ? pendingChangeRequestCount() : Promise.resolve(0),
     unreadNotifications(user.id),
@@ -94,12 +95,15 @@ export default async function DashboardPage() {
         </section>
       )}
 
-      {/* Monthly equipment-check reminder: a count, as there can be many items. */}
-      {equipmentStatus.due.length > 0 && (
+      {/* Monthly equipment-check reminder: the three checks (Hand tools, Lawn mowers, Petrol equipment) each need doing once a month. */}
+      {equipmentForms.some((f) => !f.doneThisMonth) && (
         <section aria-labelledby="equipment-due" className="rounded-lg border border-warn bg-white p-4">
-          <h2 id="equipment-due" className="font-semibold text-warn">Monthly equipment checks due for {equipmentStatus.monthLabel}</h2>
-          <p className="mt-1 text-sm">{equipmentStatus.due.length} of {equipmentStatus.items.length} {equipmentStatus.items.length === 1 ? "item has" : "items have"} not had a check this month.</p>
-          <Link href="/equipment" className="mt-2 inline-block text-sm text-brand-text underline">Go to Equipment Maintenance</Link>
+          <h2 id="equipment-due" className="font-semibold text-warn">Monthly equipment checks still to do</h2>
+          <p className="mt-1 text-sm">
+            {equipmentForms.filter((f) => !f.doneThisMonth).map((f) => CATEGORIES[f.form].label).join(", ")} still {equipmentForms.filter((f) => !f.doneThisMonth).length === 1 ? "needs" : "need"} a check this month.
+            {equipmentForms.some((f) => f.overdue) && ` Overdue: ${equipmentForms.filter((f) => f.overdue).map((f) => CATEGORIES[f.form].label).join(", ")}.`}
+          </p>
+          <Link href="/equipment?panel=check#panel" className="mt-2 inline-block text-sm text-brand-text underline">Complete a check</Link>
         </section>
       )}
 
