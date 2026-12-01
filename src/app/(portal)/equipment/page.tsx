@@ -4,7 +4,6 @@ import { requireUser } from "@/lib/auth";
 import { CATEGORIES, CHECKLISTS, ITEMS, MAX_EQUIPMENT_IMAGES, MAX_EQUIPMENT_MANUALS, MAX_EQUIPMENT_UPLOAD_BYTES, RESULT_LABEL, isCategory, isItemKey, type CategoryKey, type Result } from "@/lib/equipment-shared";
 import { MAX_IMAGE_BYTES, MAX_UPLOAD_BYTES } from "@/lib/job-images-shared";
 import { MAX_PDF_BYTES, storageConfigured } from "@/lib/storage";
-import { AddEquipmentForm } from "./AddEquipmentForm";
 import { EquipmentDashboard } from "./EquipmentDashboard";
 import { deleteEquipment, setEquipmentActive, updateEquipment, updateSpareParts } from "./actions";
 
@@ -89,7 +88,7 @@ export default async function EquipmentPage({ searchParams }: { searchParams: Se
       </nav>
 
       {tab === "history" && <HistoryTab search={searchParams} />}
-      {tab === "assets" && <AssetsTab isAdmin={isAdmin} q={(searchParams.q ?? "").trim().slice(0, 100)} openId={searchParams.open} nonce={searchParams.n ?? ""} formKey={searchParams.done === "added" ? `added-${searchParams.n ?? ""}` : "form"} />}
+      {tab === "assets" && <AssetsTab isAdmin={isAdmin} q={(searchParams.q ?? "").trim().slice(0, 100)} openId={searchParams.open} nonce={searchParams.n ?? ""} />}
     </div>
   );
 }
@@ -229,7 +228,7 @@ type Asset = {
   spare_parts_updated_at: Date | null; spare_parts_updated_by_name: string | null; images: { id: string; name: string }[];
 };
 
-async function AssetsTab({ isAdmin, formKey, openId, q, nonce }: { isAdmin: boolean; formKey: string; openId?: string; q: string; nonce: string }) {
+async function AssetsTab({ isAdmin, openId, q, nonce }: { isAdmin: boolean; openId?: string; q: string; nonce: string }) {
   // Staff see the active equipment. Admins also see deactivated items so they can restore them.
   const { rows } = await db().query<Asset>(
     `SELECT e.id, e.name, e.category, e.brand, e.model_serial, e.spare_parts, e.notes, e.active,
@@ -252,14 +251,6 @@ async function AssetsTab({ isAdmin, formKey, openId, q, nonce }: { isAdmin: bool
 
   return (
     <>
-      {/* Anyone signed in can add equipment. Collapsed to keep the list in view; it stays open, and empty, after an item is added. */}
-      <details key={formKey} open={formKey !== "form"} className="group rounded-lg border border-line bg-surface-raised">
-        <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 px-4 py-3 font-semibold [&::-webkit-details-marker]:hidden">
-          <span aria-hidden="true" className="inline-block transition-transform group-open:rotate-90">▸</span> Add equipment
-        </summary>
-        <AddEquipmentForm className="border-t border-line p-4" />
-      </details>
-
       {total > 0 && (
         <form method="get" role="search" className="flex flex-wrap items-end gap-3">
           <input type="hidden" name="tab" value="assets" />
