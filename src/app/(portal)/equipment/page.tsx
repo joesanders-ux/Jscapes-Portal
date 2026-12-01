@@ -6,7 +6,7 @@ import { CATEGORIES, CHECKLISTS, ITEMS, MAX_EQUIPMENT_IMAGES, MAX_EQUIPMENT_MANU
 import { MAX_IMAGE_BYTES, MAX_UPLOAD_BYTES } from "@/lib/job-images-shared";
 import { MAX_PDF_BYTES, storageConfigured } from "@/lib/storage";
 import { EquipmentDashboard } from "./EquipmentDashboard";
-import { deleteEquipment, setEquipmentActive, updateEquipment, updateSpareParts } from "./actions";
+import { setEquipmentActive, updateEquipment, updateSpareParts } from "./actions";
 
 type Search = { panel?: string; form?: string; item?: string; q?: string; open?: string; n?: string; tab?: string; equipment?: string; category?: string; month?: string; issues?: string; error?: string; done?: string };
 
@@ -18,7 +18,6 @@ const ERRORS: Record<string, string> = {
   sparepart: "Enter the spare part.",
   sparefull: "That item's spare parts list is full (2000 characters). Remove some lines in its Equipment list entry first.",
   faultdesc: "Describe what is wrong.",
-  confirmdelete: "Tick the box to confirm before deleting equipment. Nothing was deleted.",
   toobig: `That file is too big. Each manual must be ${MAX_PDF_BYTES / 1024 / 1024} MB or smaller.`,
   notpdf: "One of the files is not a PDF. Manuals must be PDF files. Nothing was saved.",
   storage: "File storage is not set up yet, so manuals and pictures cannot be uploaded. The equipment can still be added without them.",
@@ -33,13 +32,12 @@ const DONE: Record<string, string> = {
   checked: "Equipment check submitted. Thank you.",
   added: "Equipment added. It now appears in the check form and the monthly reminders.",
   updated: "Equipment details saved.",
-  deactivated: "Equipment deactivated. It is hidden from the check form and reminders, and its past checks are kept.",
-  restored: "Equipment restored to the active list.",
+  archived: "Equipment archived. It is hidden from the check form and reminders, and its past checks are kept.",
+  restored: "Equipment restored from the archive.",
   spare: "Spare parts saved.",
   sparelogged: "Spare part logged against the equipment.",
   faultlogged: "Fault reported. Administrators have been notified.",
   faultfixed: "Fault marked as fixed. It stays on record.",
-  deleted: "Equipment deleted, together with its pictures, manuals and past checks.",
 };
 
 const uuid = (s: unknown): s is string => typeof s === "string" && /^[0-9a-f-]{36}$/i.test(s);
@@ -245,7 +243,7 @@ type Asset = {
 };
 
 async function AssetsTab({ isAdmin, openId, q, nonce }: { isAdmin: boolean; openId?: string; q: string; nonce: string }) {
-  // Staff see the active equipment. Admins also see deactivated items so they can restore them.
+  // Staff see the active equipment. Admins also see archived items so they can restore them.
   const { rows } = await db().query<Asset>(
     `SELECT e.id, e.name, e.category, e.brand, e.model_serial, e.spare_parts, e.notes, e.active,
             (SELECT COALESCE(json_agg(json_build_object('id', m.id, 'name', m.original_filename, 'size', m.size_bytes) ORDER BY m.created_at), '[]')
@@ -304,7 +302,7 @@ async function AssetsTab({ isAdmin, openId, q, nonce }: { isAdmin: boolean; open
                       <span aria-hidden="true" className="inline-block transition-transform group-open:rotate-90">▸</span>
                       <h3 className="font-semibold">{e.name}</h3>
                       {e.brand && <span className="text-sm text-ink-muted">{e.brand}</span>}
-                      {!e.active && <span className="rounded border border-line px-2 py-0.5 text-xs font-semibold text-ink-muted">Deactivated</span>}
+                      {!e.active && <span className="rounded border border-line px-2 py-0.5 text-xs font-semibold text-ink-muted">Archived</span>}
                       <span className="ml-auto flex flex-wrap gap-x-3 text-xs text-ink-muted">
                         {e.manuals.length > 0 && <span>{e.manuals.length} {e.manuals.length === 1 ? "manual" : "manuals"}</span>}
                         {e.images.length > 0 && <span>{e.images.length} {e.images.length === 1 ? "picture" : "pictures"}</span>}
@@ -440,22 +438,8 @@ async function AssetsTab({ isAdmin, openId, q, nonce }: { isAdmin: boolean; open
                           </form>
                         </details>
                         <form action={setEquipmentActive.bind(null, e.id, !e.active)}>
-                          <button className={small}>{e.active ? "Deactivate" : "Reactivate"}<span className="sr-only"> {e.name}</span></button>
+                          <button className={small}>{e.active ? "Archive" : "Restore"}<span className="sr-only"> {e.name}</span></button>
                         </form>
-                        <details className="rounded border border-danger">
-                          <summary className="cursor-pointer px-3 py-2 text-sm font-medium text-danger">Delete equipment<span className="sr-only"> {e.name}</span></summary>
-                          <form action={deleteEquipment.bind(null, e.id)} className="flex flex-col gap-3 border-t border-line p-3">
-                            <p className="text-sm">
-                              This permanently deletes <strong>{e.name}</strong>, its pictures and its manuals
-                              {e.check_count > 0 ? <>, and its <strong>{e.check_count} past {e.check_count === 1 ? "check" : "checks"}</strong> with their photos</> : ""}. It cannot be undone.
-                              {e.active && " To hide it but keep its history, use Deactivate instead."}
-                            </p>
-                            <label className="flex min-h-11 items-center gap-2 text-sm">
-                              <input type="checkbox" name="confirm_delete" required className="h-5 w-5 accent-brand-text" /> Yes, permanently delete {e.name}
-                            </label>
-                            <button className="self-start rounded border border-danger bg-white px-4 py-2 text-sm font-medium text-danger hover:bg-surface">Delete permanently</button>
-                          </form>
-                        </details>
                       </div>
                     )}
                     </div>
@@ -467,7 +451,7 @@ async function AssetsTab({ isAdmin, openId, q, nonce }: { isAdmin: boolean; open
           );
         })
       )}
-      {isAdmin && <p className="text-sm text-ink-muted">Deactivating equipment hides it from the check form and monthly reminders. Its past checks are kept. Deleting removes it for good, with its checks.</p>}
+      {isAdmin && <p className="text-sm text-ink-muted">Archiving equipment hides it from the check form and monthly reminders. Its past checks are kept, and you can restore it at any time.</p>}
     </>
   );
 }
