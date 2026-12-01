@@ -73,18 +73,29 @@ export default async function EquipmentPage({ searchParams }: { searchParams: Se
 
       <EquipmentDashboard params={searchParams} isAdmin={isAdmin} />
 
-      <nav aria-label="Equipment maintenance sections" className="flex gap-2 overflow-x-auto border-b border-line">
-        {TABS.map((t) => (
-          <Link
-            key={t.id}
-            href={`/equipment?tab=${t.id}`}
-            aria-current={tab === t.id ? "page" : undefined}
-            className={`whitespace-nowrap border-b-4 px-4 py-2 text-sm font-medium ${tab === t.id ? "border-brand text-ink" : "border-transparent text-ink-muted hover:text-ink"}`}
-          >
-            {t.label}
-          </Link>
-        ))}
-      </nav>
+      <div className="flex flex-wrap items-end justify-between gap-x-4 gap-y-2 border-b border-line">
+        <nav aria-label="Equipment maintenance sections" className="flex gap-2 overflow-x-auto">
+          {TABS.map((t) => (
+            <Link
+              key={t.id}
+              href={`/equipment?tab=${t.id}`}
+              aria-current={tab === t.id ? "page" : undefined}
+              className={`whitespace-nowrap border-b-4 px-4 py-2 text-sm font-medium ${tab === t.id ? "border-brand text-ink" : "border-transparent text-ink-muted hover:text-ink"}`}
+            >
+              {t.label}
+            </Link>
+          ))}
+        </nav>
+        {tab === "assets" && (
+          <form method="get" role="search" className="flex items-center gap-2 pb-1.5">
+            <input type="hidden" name="tab" value="assets" />
+            <label className="sr-only" htmlFor="eq-search">Search equipment</label>
+            <input id="eq-search" type="search" name="q" defaultValue={(searchParams.q ?? "").trim().slice(0, 100)} maxLength={100} placeholder="Search equipment" autoComplete="off" className={`${field} w-44 py-1.5 text-sm sm:w-56`} />
+            <button className="btn-primary px-4 py-1.5 text-sm">Search</button>
+            {(searchParams.q ?? "").trim() && <Link href="/equipment?tab=assets" className="btn-outline px-4 py-1.5 text-sm">Clear</Link>}
+          </form>
+        )}
+      </div>
 
       {tab === "history" && <HistoryTab search={searchParams} />}
       {tab === "assets" && <AssetsTab isAdmin={isAdmin} q={(searchParams.q ?? "").trim().slice(0, 100)} openId={searchParams.open} nonce={searchParams.n ?? ""} />}
@@ -426,16 +437,6 @@ async function AssetsTab({ isAdmin, openId, q, nonce }: { isAdmin: boolean; open
 
   return (
     <>
-      {total > 0 && (
-        <form method="get" role="search" className="flex flex-wrap items-end gap-3">
-          <input type="hidden" name="tab" value="assets" />
-          <label className="flex min-w-0 flex-1 basis-64 flex-col gap-1 text-sm font-medium">Search equipment
-            <input type="search" name="q" defaultValue={q} maxLength={100} placeholder="Name, brand, model, spare parts or notes" autoComplete="off" className={field} />
-          </label>
-          <button className="btn-primary min-w-24 px-5">Search</button>
-          {q && <Link href="/equipment?tab=assets" className="btn-outline min-w-24 px-5">Clear</Link>}
-        </form>
-      )}
       {q && total > 0 && (
         <p role="status" className="text-sm text-ink-muted">
           {rows.length === 0 ? `No equipment matches "${q}".` : `Showing ${rows.length} of ${total} ${total === 1 ? "item" : "items"} matching "${q}".`}
