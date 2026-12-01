@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { db } from "@/lib/db";
 import { CATEGORIES, CHECKLISTS, isChecklist } from "@/lib/equipment-shared";
-import { equipmentFormsDue, openFaults, recentEquipment } from "@/lib/equipment";
+import { equipmentFormsDue, openFaults } from "@/lib/equipment";
 import { toDate } from "@/lib/dates";
 import { AddEquipmentForm } from "./AddEquipmentForm";
 import { CheckForm } from "./CheckForm";
@@ -24,15 +24,14 @@ const label = (e: Item) => {
 export type PanelParams = { panel?: string; form?: string; item?: string; n?: string };
 
 /**
- * The dashboard at the top of Equipment Maintenance: four tiles, the open faults, and the panel opened by
- * "Complete a Check", "Log spare part", "New Equipment: Log here" or "Equipment Faulty: Log here".
+ * The dashboard at the top of Equipment Maintenance: two tiles, two buttons, the open faults, and the panel opened by
+ * "Complete a Check", "Log spare part", "Log new equipment" or "Report faulty equipment".
  * Panels are opened by links (no JavaScript needed) and come back closed after a successful save.
  */
 export async function EquipmentDashboard({ params, isAdmin }: { params: PanelParams; isAdmin: boolean }) {
-  const [forms, faults, recent, itemsRes] = await Promise.all([
+  const [forms, faults, itemsRes] = await Promise.all([
     equipmentFormsDue(),
     openFaults(),
-    recentEquipment(),
     db().query<Item>("SELECT id, name, brand, model_serial FROM equipment WHERE active ORDER BY lower(name)"),
   ]);
   const items = itemsRes.rows;
@@ -47,7 +46,7 @@ export async function EquipmentDashboard({ params, isAdmin }: { params: PanelPar
   const key = `${params.panel ?? ""}-${params.form ?? ""}-${params.item ?? ""}-${params.n ?? ""}`;
   const tile = "flex flex-col gap-1 rounded-lg border bg-surface-raised p-4";
   const big = "text-3xl font-semibold leading-tight";
-  const logBtn = "mt-2 self-start rounded bg-header px-4 py-2 text-sm font-medium text-header-ink hover:opacity-90";
+  const actionBtn = "rounded bg-header px-5 py-2.5 font-medium text-header-ink hover:opacity-90";
 
   return (
     <section aria-labelledby="eq-dash" className="flex flex-col gap-4">
@@ -77,7 +76,7 @@ export async function EquipmentDashboard({ params, isAdmin }: { params: PanelPar
         </div>
       </div>
 
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="grid gap-4 sm:grid-cols-2">
         <div className={`${tile} border-line`}>
           <h3 className="text-sm text-ink-muted">Next Equipment Check</h3>
           <p className={big}>{fmtYmd(nextDue)}</p>
@@ -91,19 +90,11 @@ export async function EquipmentDashboard({ params, isAdmin }: { params: PanelPar
           <p className="text-sm">{overdue.length > 0 ? `Overdue: ${formNames(overdue)}` : "All checks are up to date"}</p>
         </div>
 
-        <div className={`${tile} border-line`}>
-          <h3 className="text-sm text-ink-muted">New Equipment</h3>
-          <p className={big}>{recent.length}</p>
-          <p className="text-sm">{recent.length === 0 ? "None added in the last 30 days" : `Added in the last 30 days: ${recent.slice(0, 3).map((r) => r.name).join(", ")}${recent.length > 3 ? ` and ${recent.length - 3} more` : ""}`}</p>
-          <Link href="/equipment?panel=equipment#panel" className={logBtn}>Log here</Link>
-        </div>
+      </div>
 
-        <div className={`${tile} ${faults.length > 0 ? "border-warn bg-white" : "border-line"}`}>
-          <h3 className="text-sm text-ink-muted">Equipment Faulty</h3>
-          <p className={`${big} ${faults.length > 0 ? "text-warn" : ""}`}>{faults.length}</p>
-          <p className="text-sm">{faults.length === 0 ? "No faults reported" : `Faulty: ${[...new Set(faults.map((f) => f.name))].slice(0, 3).join(", ")}${new Set(faults.map((f) => f.name)).size > 3 ? " and more" : ""}`}</p>
-          <Link href="/equipment?panel=fault#panel" className={logBtn}>Log here</Link>
-        </div>
+      <div className="flex flex-wrap gap-3">
+        <Link href="/equipment?panel=equipment#panel" className={actionBtn}>Log new equipment</Link>
+        <Link href="/equipment?panel=fault#panel" className={actionBtn}>Report faulty equipment</Link>
       </div>
 
       {faults.length > 0 && (
@@ -132,7 +123,7 @@ export async function EquipmentDashboard({ params, isAdmin }: { params: PanelPar
         <section id="panel" key={key} aria-labelledby="panel-title" className="scroll-mt-4 rounded-lg border border-brand bg-surface-raised p-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <h3 id="panel-title" className="text-lg font-semibold">
-              {panel === "check" ? "Complete a Check" : panel === "equipment" ? "Log new equipment" : panel === "fault" ? "Log a faulty piece of equipment" : "Log a spare part"}
+              {panel === "check" ? "Complete a Check" : panel === "equipment" ? "Log new equipment" : panel === "fault" ? "Report faulty equipment" : "Log a spare part"}
             </h3>
             <Link href="/equipment" className="rounded border border-line bg-white px-3 py-1.5 text-sm hover:bg-brand-soft">Close<span className="sr-only"> this panel</span></Link>
           </div>

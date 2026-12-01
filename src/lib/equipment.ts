@@ -53,11 +53,3 @@ export async function openFaults(): Promise<OpenFault[]> {
   );
   return rows;
 }
-
-/** Equipment added in the last 30 days (newest first), for the dashboard tile. */
-export async function recentEquipment(): Promise<{ id: string; name: string; created_at: Date }[]> {
-  const { rows } = await db().query<{ id: string; name: string; created_at: Date }>(
-    "SELECT id, name, created_at FROM equipment WHERE active AND created_at >= now() - interval '30 days' ORDER BY created_at DESC"
-  );
-  return rows;
-}
