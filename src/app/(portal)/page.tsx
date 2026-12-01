@@ -43,7 +43,7 @@ export default async function DashboardPage() {
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h2 id="notices" className="font-semibold">Notifications ({notifications.length})</h2>
             {notifications.length > 1 && (
-              <form action={markAllNotificationsRead}><button className="rounded border border-line bg-white px-3 py-1.5 text-sm hover:bg-white/60">Mark all as read</button></form>
+              <form action={markAllNotificationsRead}><button className="btn-sm">Mark all as read</button></form>
             )}
           </div>
           <ul className="mt-2 flex flex-col gap-2">
@@ -51,7 +51,7 @@ export default async function DashboardPage() {
               <li key={n.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
                 <span>{n.message}</span>
                 {n.link && <Link href={n.link} className="text-brand-text underline">View</Link>}
-                <form action={markNotificationRead.bind(null, n.id)}><button className="rounded border border-line bg-white px-2 py-1 text-xs hover:bg-white/60">Mark as read<span className="sr-only">: {n.message}</span></button></form>
+                <form action={markNotificationRead.bind(null, n.id)}><button className="btn-sm px-2 py-1 text-xs">Mark as read<span className="sr-only">: {n.message}</span></button></form>
               </li>
             ))}
           </ul>
@@ -134,7 +134,7 @@ export default async function DashboardPage() {
             <label className="flex items-center gap-2 text-sm">
               <input type="checkbox" name="pinned" /> Pin to the top
             </label>
-            <button className="self-start rounded bg-brand px-4 py-2 font-medium text-brand-ink hover:bg-brand-dark">Post message</button>
+            <button className="self-start btn-primary">Post message</button>
           </form>
         )}
 
@@ -155,10 +155,10 @@ export default async function DashboardPage() {
                 {isAdmin && (
                   <div className="mt-3 flex gap-2">
                     <form action={togglePin.bind(null, p.id)}>
-                      <button className="rounded border border-line px-3 py-1.5 text-sm hover:bg-brand-soft">{p.pinned ? "Unpin" : "Pin"}</button>
+                      <button className="btn-sm">{p.pinned ? "Unpin" : "Pin"}</button>
                     </form>
                     <form action={deletePost.bind(null, p.id)}>
-                      <button className="rounded border border-line px-3 py-1.5 text-sm text-danger hover:bg-brand-soft">Delete</button>
+                      <button className="btn-sm text-danger">Delete</button>
                     </form>
                   </div>
                 )}

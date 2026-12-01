@@ -33,7 +33,7 @@ const ERRORS: Record<string, string> = {
 
 const fmtWeek = (monday: string) => `Week of ${new Intl.DateTimeFormat("en-GB", { weekday: "short", day: "numeric", month: "short", year: "numeric", timeZone: "UTC" }).format(new Date(`${monday}T00:00:00Z`)).replace(",", "")}`;
 
-const btn = "rounded border border-line bg-white px-3 py-2 text-sm font-medium hover:bg-brand-soft";
+const btn = "btn-sm font-semibold";
 const input = "rounded border border-line bg-white px-3 py-2 font-normal";
 
 export default async function JobImagesPage({ searchParams }: { searchParams: { week?: string; view?: string; q?: string; error?: string; done?: string; n?: string } }) {
@@ -122,7 +122,7 @@ export default async function JobImagesPage({ searchParams }: { searchParams: { 
               <textarea name="operator_notes" rows={3} maxLength={1000} className={input} />
             </label>
             <p className="text-sm text-ink-muted">The date, reference, description and notes apply to all the images in this upload. You can change them for each image afterwards.</p>
-            <button className="self-start rounded bg-brand px-4 py-2 font-medium text-brand-ink hover:bg-brand-dark">Upload images</button>
+            <button className="self-start btn-primary">Upload images</button>
           </form>
         ) : (
           <p className="mt-2 text-sm text-danger">{ERRORS.storage}</p>

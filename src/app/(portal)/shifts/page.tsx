@@ -14,9 +14,9 @@ type Search = { tab?: string; view?: string; date?: string; error?: string; done
 type Shift = { user_id: string; day: string; start_time: string; end_time: string; published: boolean };
 
 const field = "rounded border border-line bg-white px-2 py-1.5 font-normal";
-const primary = "rounded bg-brand px-4 py-2 font-medium text-brand-ink hover:bg-brand-dark";
-const secondary = "rounded border border-line bg-white px-4 py-2 font-medium hover:bg-brand-soft";
-const btn = "rounded border border-line bg-surface-raised px-3 py-2 text-sm hover:bg-brand-soft";
+const primary = "btn-primary";
+const secondary = "btn-outline";
+const btn = "btn-sm";
 
 export default async function ShiftsPage({ searchParams }: { searchParams: Search }) {
   const user = await requireUser();

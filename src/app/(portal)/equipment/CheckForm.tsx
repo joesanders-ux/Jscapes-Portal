@@ -11,7 +11,7 @@ const field = "rounded border border-line bg-white px-3 py-2 font-normal";
 function Submit() {
   const { pending } = useFormStatus();
   return (
-    <button disabled={pending} className="self-start rounded bg-brand px-5 py-2.5 font-medium text-brand-ink hover:bg-brand-dark disabled:opacity-60">
+    <button disabled={pending} className="self-start btn-primary px-5 py-2.5 disabled:opacity-60">
       {pending ? "Submitting..." : "Submit equipment check"}
     </button>
   );

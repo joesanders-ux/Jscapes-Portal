@@ -8,7 +8,7 @@ import { CheckForm } from "./CheckForm";
 import { logSparePart, reportFault, resolveFault } from "./actions";
 
 const field = "rounded border border-line bg-white px-3 py-2 font-normal";
-const primary = "self-start rounded bg-brand px-4 py-2 font-medium text-brand-ink hover:bg-brand-dark";
+const primary = "self-start btn-primary";
 const uuid = (s: unknown): s is string => typeof s === "string" && /^[0-9a-f-]{36}$/i.test(s);
 
 const fmtYmd = (ymd: string) => new Intl.DateTimeFormat("en-GB", { weekday: "short", day: "numeric", month: "short", year: "numeric", timeZone: "UTC" }).format(toDate(ymd));
@@ -46,17 +46,17 @@ export async function EquipmentDashboard({ params, isAdmin }: { params: PanelPar
   const key = `${params.panel ?? ""}-${params.form ?? ""}-${params.item ?? ""}-${params.n ?? ""}`;
   const tile = "flex flex-col gap-1 rounded-lg border bg-surface-raised p-4";
   const big = "text-3xl font-semibold leading-tight";
-  const actionBtn = "rounded bg-header px-5 py-2.5 font-medium text-header-ink hover:opacity-90";
+  const actionBtn = "btn-outline px-5 py-2.5";
 
   return (
     <section aria-labelledby="eq-dash" className="flex flex-col gap-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h2 id="eq-dash" className="text-xl font-semibold">Dashboard</h2>
         <div className="flex flex-wrap items-center gap-3">
-          <Link href="/equipment?panel=check#panel" className="rounded bg-brand px-5 py-2.5 font-medium text-brand-ink hover:bg-brand-dark">Complete a Check</Link>
+          <Link href="/equipment?panel=check#panel" className="btn-primary px-5 py-2.5">Complete a Check</Link>
           {/* "Log spare part": pick any piece of equipment from the drop-down. Rebuilt on every page change so it closes. */}
           <details key={key} className="group relative">
-            <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 rounded border border-line bg-white px-5 py-2.5 font-medium hover:bg-brand-soft [&::-webkit-details-marker]:hidden">
+            <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 btn-outline px-5 py-2.5 [&::-webkit-details-marker]:hidden">
               Log spare part <span aria-hidden="true" className="inline-block transition-transform group-open:rotate-180">▾</span>
             </summary>
             <div className="absolute left-0 z-30 mt-1 max-h-72 w-72 max-w-[calc(100vw-2rem)] sm:left-auto sm:right-0 overflow-y-auto rounded border border-line bg-white p-1 shadow-lg">
@@ -110,7 +110,7 @@ export async function EquipmentDashboard({ params, isAdmin }: { params: PanelPar
                     <label className="flex min-w-0 flex-1 basis-56 flex-col gap-1 text-xs font-medium">What was done (optional)
                       <input name="note" maxLength={500} className={field} />
                     </label>
-                    <button className="rounded border border-line px-3 py-2 text-sm hover:bg-brand-soft">Mark as fixed<span className="sr-only">: {f.name}</span></button>
+                    <button className="btn-sm">Mark as fixed<span className="sr-only">: {f.name}</span></button>
                   </form>
                 )}
               </li>
@@ -125,7 +125,7 @@ export async function EquipmentDashboard({ params, isAdmin }: { params: PanelPar
             <h3 id="panel-title" className="text-lg font-semibold">
               {panel === "check" ? "Complete a Check" : panel === "equipment" ? "Log new equipment" : panel === "fault" ? "Report faulty equipment" : "Log a spare part"}
             </h3>
-            <Link href="/equipment" className="rounded border border-line bg-white px-3 py-1.5 text-sm hover:bg-brand-soft">Close<span className="sr-only"> this panel</span></Link>
+            <Link href="/equipment" className="btn-sm">Close<span className="sr-only"> this panel</span></Link>
           </div>
 
           {panel === "check" && (

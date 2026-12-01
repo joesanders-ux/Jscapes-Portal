@@ -13,7 +13,7 @@ function LinkBox({ link }: { link: string }) {
         <button
           type="button"
           onClick={async () => { await navigator.clipboard.writeText(link); setCopied(true); }}
-          className="rounded bg-brand px-4 py-2 text-sm font-medium text-brand-ink hover:bg-brand-dark"
+          className="btn-primary text-sm"
         >
           {copied ? "Copied" : "Copy link"}
         </button>
@@ -43,7 +43,7 @@ export function CreateUserForm() {
           </select>
         </label>
       </div>
-      <button className="mt-3 rounded bg-brand px-4 py-2 font-medium text-brand-ink hover:bg-brand-dark">Create user and invite link</button>
+      <button className="mt-3 btn-primary">Create user and invite link</button>
       {state.error && <p role="alert" className="mt-3 text-sm text-danger">{state.error}</p>}
       {state.link && <LinkBox link={state.link} />}
     </form>
@@ -54,7 +54,7 @@ export function InviteLinkButton({ action, label }: { action: (prev: InviteState
   const [state, formAction] = useFormState(action, initial);
   return (
     <form action={formAction}>
-      <button className="rounded border border-line px-3 py-1.5 text-sm hover:bg-brand-soft">{label}</button>
+      <button className="btn-sm">{label}</button>
       {state.error && <p role="alert" className="mt-2 text-sm text-danger">{state.error}</p>}
       {state.link && <LinkBox link={state.link} />}
     </form>

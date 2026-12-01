@@ -31,9 +31,9 @@ const DONE: Record<string, string> = {
 };
 
 const field = "rounded border border-line bg-white px-3 py-2 font-normal";
-const primary = "self-start rounded bg-brand px-4 py-2 font-medium text-brand-ink hover:bg-brand-dark";
-const small = "rounded border border-line px-3 py-1.5 text-sm hover:bg-brand-soft";
-const btn = "rounded border border-line bg-surface-raised px-3 py-2 text-sm hover:bg-brand-soft";
+const primary = "self-start btn-primary";
+const small = "btn-sm";
+const btn = "btn-sm";
 const fmtStamp = (d: Date) => new Intl.DateTimeFormat("en-GB", { dateStyle: "medium", timeStyle: "short", timeZone: "Europe/London" }).format(d);
 
 function StatusBadge({ status, locked }: { status: Status; locked?: boolean }) {

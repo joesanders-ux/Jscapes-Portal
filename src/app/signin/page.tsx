@@ -31,7 +31,7 @@ export default async function SignInPage({ searchParams }: { searchParams: { err
           <label className="flex flex-col gap-1 text-sm font-medium">Password
             <input name="password" type="password" required autoComplete="current-password" className="rounded border border-line bg-white px-3 py-2 font-normal text-ink" />
           </label>
-          <button className="rounded bg-brand px-4 py-2 font-medium text-brand-ink hover:bg-brand-dark">Sign in</button>
+          <button className="btn-primary">Sign in</button>
         </form>
         {googleEnabled() && (
           <a href="/auth/google" className="rounded border border-white/60 px-4 py-2 text-center font-medium hover:bg-white/10">

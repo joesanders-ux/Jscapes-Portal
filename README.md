@@ -125,3 +125,7 @@ using that same email address.
 
 The ServiceM8 import for Job Images and SMS notifications wait on decisions (ServiceM8, SMS provider). The Settings section
 switches have no blocker.
+
+## Button styles
+
+Three shared button classes live in `src/app/globals.css`: `btn-primary` (main action: solid green with a darker green outline and soft shadow), `btn-outline` (other actions: white with a dark outline and soft shadow) and `btn-sm` (small actions in lists). Use these rather than writing new colours inline.

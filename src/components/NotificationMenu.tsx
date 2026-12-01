@@ -77,7 +77,7 @@ export function NotificationMenu({ unread, notifications }: { unread: number; no
             <h2 className="font-semibold">{unread === 0 ? "No new notifications" : `Notifications (${unread})`}</h2>
             {unread > 1 && (
               <form action={markAllNotificationsRead}>
-                <button className="rounded border border-line bg-white px-3 py-1.5 text-sm hover:bg-brand-soft">Mark all as read</button>
+                <button className="btn-sm">Mark all as read</button>
               </form>
             )}
           </div>
@@ -100,7 +100,7 @@ export function NotificationMenu({ unread, notifications }: { unread: number; no
                     <p className="mt-0.5 text-xs text-ink-muted">{n.when}</p>
                   </div>
                   <form action={markNotificationRead.bind(null, n.id)} className="shrink-0">
-                    <button className="rounded border border-line bg-white px-2.5 py-1 text-xs hover:bg-brand-soft">
+                    <button className="btn-sm px-2.5 py-1 text-xs">
                       Mark read<span className="sr-only">: {n.message}</span>
                     </button>
                   </form>

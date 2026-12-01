@@ -16,7 +16,7 @@ export default async function UsersPage() {
   );
   const status = (u: Row) => (!u.active ? "Deactivated" : u.activated_at ? "Active" : "Invite pending");
   const methods = (u: Row) => [u.has_password && "Password", u.has_google && "Google"].filter(Boolean).join(" and ") || "None yet";
-  const small = "rounded border border-line px-3 py-1.5 text-sm hover:bg-brand-soft";
+  const small = "btn-sm";
 
   return (
     <div className="flex flex-col gap-6">

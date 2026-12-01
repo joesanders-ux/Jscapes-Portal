@@ -64,8 +64,8 @@ export default async function JobImagePage({ params, searchParams }: { params: {
       />
 
       <div className="flex flex-wrap gap-2">
-        <a href={`${file}?download=1`} className="rounded bg-header px-4 py-2 text-sm font-medium text-header-ink hover:opacity-90">Download image</a>
-        <a href={file} target="_blank" rel="noopener noreferrer" className="rounded border border-line bg-white px-4 py-2 text-sm font-medium hover:bg-brand-soft">
+        <a href={`${file}?download=1`} className="btn-outline text-sm">Download image</a>
+        <a href={file} target="_blank" rel="noopener noreferrer" className="btn-outline text-sm">
           Open full size<span className="sr-only"> (opens in a new tab)</span>
         </a>
       </div>
@@ -98,7 +98,7 @@ export default async function JobImagePage({ params, searchParams }: { params: {
               <label className="flex flex-col gap-1 text-sm font-medium">Operator notes
                 <textarea name="operator_notes" rows={3} maxLength={1000} defaultValue={img.operator_notes} className={input} />
               </label>
-              <button className="self-start rounded bg-brand px-4 py-2 font-medium text-brand-ink hover:bg-brand-dark">Save changes</button>
+              <button className="self-start btn-primary">Save changes</button>
             </form>
           </details>
 
@@ -106,7 +106,7 @@ export default async function JobImagePage({ params, searchParams }: { params: {
             <summary className="cursor-pointer font-semibold">Delete this image</summary>
             <form action={deleteImage.bind(null, img.id)} className="mt-3 flex flex-col gap-3">
               <p className="text-sm">This permanently removes the image and its file. It cannot be undone.</p>
-              <button className="self-start rounded border border-danger bg-white px-4 py-2 text-sm font-medium text-danger hover:bg-surface">Delete image permanently</button>
+              <button className="self-start btn-outline border-danger text-sm text-danger">Delete image permanently</button>
             </form>
           </details>
         </>

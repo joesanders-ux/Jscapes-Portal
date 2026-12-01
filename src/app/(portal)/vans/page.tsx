@@ -25,8 +25,8 @@ const fmtDateTime = (d: Date) => new Intl.DateTimeFormat("en-GB", { dateStyle: "
 const fmtDate = (d: Date) => new Intl.DateTimeFormat("en-GB", { dateStyle: "medium", timeZone: "Europe/London" }).format(d);
 const vanLabel = (v: { registration: string; description: string }) => (v.description ? `${v.registration} (${v.description})` : v.registration);
 const field = "rounded border border-line bg-white px-3 py-2 font-normal";
-const primary = "self-start rounded bg-brand px-4 py-2 font-medium text-brand-ink hover:bg-brand-dark";
-const small = "rounded border border-line px-3 py-1.5 text-sm hover:bg-brand-soft";
+const primary = "self-start btn-primary";
+const small = "btn-sm";
 
 function ConditionBadge({ condition }: { condition: ConditionKey }) {
   const c = CONDITIONS[condition];

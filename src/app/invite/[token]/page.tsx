@@ -37,7 +37,7 @@ export default async function InvitePage({ params, searchParams }: { params: { t
               <label className="flex flex-col gap-1 text-sm font-medium">Repeat the password
                 <input name="confirm" type="password" required minLength={10} autoComplete="new-password" className="rounded border border-line bg-white px-3 py-2 font-normal text-ink" />
               </label>
-              <button className="rounded bg-brand px-4 py-2 font-medium text-brand-ink hover:bg-brand-dark">Save password and sign in</button>
+              <button className="btn-primary">Save password and sign in</button>
             </form>
             {googleEnabled() && (
               <a href={`/auth/google?invite=${encodeURIComponent(params.token)}`} className="rounded border border-white/60 px-4 py-2 text-center font-medium hover:bg-white/10">

@@ -3,7 +3,7 @@ import { storageConfigured } from "@/lib/storage";
 import { addEquipment } from "./actions";
 
 const field = "rounded border border-line bg-white px-3 py-2 font-normal";
-const primary = "self-start rounded bg-brand px-4 py-2 font-medium text-brand-ink hover:bg-brand-dark";
+const primary = "self-start btn-primary";
 
 /**
  * The "add equipment" form, used on the dashboard ("New Equipment: Log here") and on the Equipment list.

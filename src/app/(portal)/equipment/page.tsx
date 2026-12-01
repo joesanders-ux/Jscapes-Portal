@@ -44,8 +44,8 @@ const uuid = (s: unknown): s is string => typeof s === "string" && /^[0-9a-f-]{3
 const fmtDateTime = (d: Date) => new Intl.DateTimeFormat("en-GB", { dateStyle: "medium", timeStyle: "short", timeZone: "Europe/London" }).format(d);
 const fmtDate = (d: Date) => new Intl.DateTimeFormat("en-GB", { dateStyle: "medium", timeZone: "Europe/London" }).format(d);
 const field = "rounded border border-line bg-white px-3 py-2 font-normal";
-const primary = "self-start rounded bg-brand px-4 py-2 font-medium text-brand-ink hover:bg-brand-dark";
-const small = "rounded border border-line px-3 py-1.5 text-sm hover:bg-brand-soft";
+const primary = "self-start btn-primary";
+const small = "btn-sm";
 /** "Hedge cutter (Stihl, HS 45)": brand and model/serial in brackets when they have been recorded. */
 const equipmentLabel = (e: { name: string; brand?: string; model_serial: string }) => {
   const extra = [e.brand, e.model_serial].filter(Boolean).join(", ");
@@ -154,8 +154,8 @@ async function HistoryTab({ search }: { search: Search }) {
         </label>
         {/* Same size, same height as the fields, and lined up with them along the bottom. */}
         <div className="flex gap-2 self-end">
-          <button className="inline-flex min-w-24 items-center justify-center rounded border border-brand bg-brand px-5 py-2 font-medium text-brand-ink hover:bg-brand-dark">Filter</button>
-          <Link href="/equipment?tab=history" className="inline-flex min-w-24 items-center justify-center rounded border border-line bg-white px-5 py-2 font-medium hover:bg-brand-soft">Clear</Link>
+          <button className="btn-primary min-w-24 px-5">Filter</button>
+          <Link href="/equipment?tab=history" className="btn-outline min-w-24 px-5">Clear</Link>
         </div>
       </form>
 
@@ -271,8 +271,8 @@ async function AssetsTab({ isAdmin, openId, q, nonce }: { isAdmin: boolean; open
           <label className="flex min-w-0 flex-1 basis-64 flex-col gap-1 text-sm font-medium">Search equipment
             <input type="search" name="q" defaultValue={q} maxLength={100} placeholder="Name, brand, model, spare parts or notes" autoComplete="off" className={field} />
           </label>
-          <button className="inline-flex min-w-24 items-center justify-center rounded bg-brand px-5 py-2 font-medium text-brand-ink hover:bg-brand-dark">Search</button>
-          {q && <Link href="/equipment?tab=assets" className="inline-flex min-w-24 items-center justify-center rounded border border-line bg-white px-5 py-2 font-medium hover:bg-brand-soft">Clear</Link>}
+          <button className="btn-primary min-w-24 px-5">Search</button>
+          {q && <Link href="/equipment?tab=assets" className="btn-outline min-w-24 px-5">Clear</Link>}
         </form>
       )}
       {q && total > 0 && (

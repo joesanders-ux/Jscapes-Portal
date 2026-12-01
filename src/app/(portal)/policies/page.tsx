@@ -39,8 +39,8 @@ const fmtDate = (d: Date) => new Intl.DateTimeFormat("en-GB", { dateStyle: "medi
 const fmtSize = (n: number) => (n >= 1048576 ? `${(n / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`);
 
 const input = "rounded border border-line bg-white px-3 py-2 font-normal";
-const primary = "self-start rounded bg-brand px-4 py-2 font-medium text-brand-ink hover:bg-brand-dark";
-const small = "rounded border border-line px-3 py-1.5 text-sm hover:bg-brand-soft";
+const primary = "self-start btn-primary";
+const small = "btn-sm";
 
 function DocCard({ d, canUpload, isAdmin }: { d: Doc; canUpload: boolean; isAdmin: boolean }) {
   const archived = d.archived_at !== null;
@@ -57,7 +57,7 @@ function DocCard({ d, canUpload, isAdmin }: { d: Doc; canUpload: boolean; isAdmi
         {d.versions > 1 ? `. ${d.versions - 1} older ${d.versions === 2 ? "version" : "versions"} kept` : ""}
       </p>
       {d.note && <p className="mt-1 text-sm">{d.note}</p>}
-      <Link href={`/policies/${d.id}`} className="mt-3 inline-block rounded bg-header px-4 py-2 text-sm font-medium text-header-ink hover:opacity-90">
+      <Link href={`/policies/${d.id}`} className="mt-3 inline-block btn-outline text-sm">
         Read<span className="sr-only"> {d.title}</span>
       </Link>
 

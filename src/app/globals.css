@@ -45,3 +45,29 @@ body { background: var(--surface); color: var(--ink); font-family: var(--font-sa
 @media (prefers-reduced-motion: reduce) {
   * { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
 }
+
+/*
+ * BUTTONS. One hierarchy used everywhere:
+ *  btn-primary  the main action on a form or page (solid green, darker green outline, soft shadow)
+ *  btn-outline  other actions and links that look like buttons (white, dark outline, soft shadow)
+ *  btn-sm       small secondary actions inside lists (white, grey outline, soft shadow)
+ * Outlines are at least 3:1 against white so the edge of every button can be seen.
+ */
+@layer components {
+  .btn-primary, .btn-outline, .btn-sm {
+    display: inline-flex; align-items: center; justify-content: center; gap: 0.5rem;
+    border-radius: 0.375rem; border-width: 1px; border-style: solid;
+    line-height: 1.25rem; cursor: pointer; text-decoration: none;
+    box-shadow: 0 1px 2px rgba(40, 45, 48, 0.12), 0 1px 1px rgba(40, 45, 48, 0.06);
+    transition: background-color 0.15s, border-color 0.15s, box-shadow 0.15s;
+  }
+  .btn-primary:hover, .btn-outline:hover, .btn-sm:hover { box-shadow: 0 2px 6px rgba(40, 45, 48, 0.18); }
+  .btn-primary:active, .btn-outline:active, .btn-sm:active { box-shadow: inset 0 1px 2px rgba(40, 45, 48, 0.2); }
+  .btn-primary { background: var(--brand); border-color: var(--brand-text); color: var(--brand-ink); padding: 0.5rem 1rem; font-weight: 600; }
+  .btn-primary:hover { background: var(--brand-dark); }
+  .btn-outline { background: #fff; border-color: #6f787c; color: var(--ink); padding: 0.5rem 1rem; font-weight: 600; }
+  .btn-outline:hover { background: var(--brand-soft); border-color: var(--brand-text); }
+  .btn-sm { background: #fff; border-color: #8a9396; color: var(--ink); padding: 0.375rem 0.75rem; font-size: 0.875rem; font-weight: 500; }
+  .btn-sm:hover { background: var(--brand-soft); border-color: var(--brand-text); }
+  .btn-primary:disabled, .btn-outline:disabled, .btn-sm:disabled { opacity: 0.6; cursor: not-allowed; box-shadow: none; }
+}

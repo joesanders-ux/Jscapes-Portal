@@ -20,7 +20,7 @@ type Row = {
 const fmtDate = (d: Date) => new Intl.DateTimeFormat("en-GB", { dateStyle: "medium", timeZone: "Europe/London" }).format(d);
 const fmtSize = (n: number) => (n >= 1048576 ? `${(n / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`);
 
-const button = "rounded border border-line bg-white px-4 py-2 text-sm font-medium hover:bg-brand-soft";
+const button = "btn-outline text-sm";
 
 /** Reads one document in the browser's built-in PDF viewer, with plain links as a fallback. */
 export default async function PolicyViewerPage({ params, searchParams }: { params: { id: string }; searchParams: { version?: string } }) {
@@ -72,7 +72,7 @@ export default async function PolicyViewerPage({ params, searchParams }: { param
       </div>
 
       <div className="flex flex-wrap gap-2">
-        <a href={src} target="_blank" rel="noopener noreferrer" className="rounded bg-header px-4 py-2 text-sm font-medium text-header-ink hover:opacity-90">
+        <a href={src} target="_blank" rel="noopener noreferrer" className="btn-outline text-sm">
           Open full screen<span className="sr-only"> (opens in a new tab)</span>
         </a>
         <a href={`${src}?download=1`} className={button}>Download PDF</a>

@@ -19,12 +19,12 @@ const pill =
   "flex min-h-11 cursor-pointer items-center justify-center gap-1 rounded border border-line bg-white px-2 py-1.5 text-center text-xs " +
   "has-[:checked]:border-brand-text has-[:checked]:bg-brand-soft has-[:checked]:font-semibold has-[:checked]:ring-2 has-[:checked]:ring-brand-text " +
   "has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-ink sm:px-3 sm:text-sm";
-const quick = "rounded border border-line bg-white px-3 py-2 text-sm hover:bg-brand-soft";
+const quick = "btn-sm";
 
 function Submit() {
   const { pending } = useFormStatus();
   return (
-    <button disabled={pending} className="self-start rounded bg-brand px-5 py-2.5 font-medium text-brand-ink hover:bg-brand-dark disabled:opacity-60">
+    <button disabled={pending} className="self-start btn-primary px-5 py-2.5 disabled:opacity-60">
       {pending ? "Submitting..." : "Submit and lock these days"}
     </button>
   );

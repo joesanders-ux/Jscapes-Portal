@@ -9,8 +9,8 @@ import { addTimesheetPerson, deleteTimesheetPerson, saveHours, setTimesheetPerso
 type Search = { view?: string; date?: string; from?: string; to?: string; error?: string; done?: string; who?: string; day?: string };
 
 const field = "rounded border border-line bg-white px-3 py-2 font-normal";
-const primary = "rounded bg-brand px-4 py-2 font-medium text-brand-ink hover:bg-brand-dark";
-const btn = "rounded border border-line bg-surface-raised px-3 py-2 text-sm hover:bg-brand-soft";
+const primary = "btn-primary";
+const btn = "btn-sm";
 
 export default async function TimesheetsPage({ searchParams }: { searchParams: Search }) {
   const user = await requireUser();
@@ -132,7 +132,7 @@ export default async function TimesheetsPage({ searchParams }: { searchParams: S
                   className="ml-auto"
                 >
                   {ctx}
-                  <button className="rounded border border-line px-3 py-1.5 text-sm hover:bg-brand-soft">
+                  <button className="btn-sm">
                     {m.onSheet ? "Remove from timesheet" : "Add back"}<span className="sr-only">: {m.name}</span>
                   </button>
                 </form>
@@ -150,7 +150,7 @@ export default async function TimesheetsPage({ searchParams }: { searchParams: S
                     <label className="flex min-h-11 items-center gap-2">
                       <input type="checkbox" name="confirm_delete" required className="h-5 w-5 accent-brand-text" /> Yes, permanently delete {m.name}
                     </label>
-                    <button className="self-start rounded border border-danger bg-white px-4 py-2 font-medium text-danger hover:bg-surface">Delete permanently</button>
+                    <button className="self-start btn-outline border-danger text-danger">Delete permanently</button>
                   </form>
                 </details>
               )}

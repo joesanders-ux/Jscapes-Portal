@@ -38,7 +38,7 @@ export default async function CalendarPage({ searchParams }: Props) {
   const title = view === "week" ? `${fmtShort(days[0])} to ${fmtShort(days[6])}` : fmtMonth(anchor);
   const inRange = (d: string) => view === "week" || d.slice(0, 7) === anchor.slice(0, 7);
   const agendaDays = days.filter((d) => inRange(d) && byDay.has(d));
-  const btn = "rounded border border-line bg-surface-raised px-3 py-2 text-sm hover:bg-brand-soft";
+  const btn = "btn-sm";
 
   return (
     <div className="flex flex-col gap-6">
@@ -108,7 +108,7 @@ export default async function CalendarPage({ searchParams }: Props) {
                     </div>
                     {isAdmin && (
                       <form action={deleteEvent.bind(null, e.id)}>
-                        <button className="rounded border border-line px-2 py-1 text-sm text-danger hover:bg-brand-soft">Delete</button>
+                        <button className="btn-sm px-2 py-1 text-danger">Delete</button>
                       </form>
                     )}
                   </li>
@@ -144,7 +144,7 @@ export default async function CalendarPage({ searchParams }: Props) {
             <label className="flex flex-col gap-1 text-sm font-medium sm:col-span-2">Notes
               <textarea name="notes" rows={3} maxLength={2000} className="rounded border border-line px-3 py-2 font-normal" />
             </label>
-            <button className="self-start rounded bg-brand px-4 py-2 font-medium text-brand-ink hover:bg-brand-dark sm:col-span-2">Save event</button>
+            <button className="self-start btn-primary sm:col-span-2">Save event</button>
           </form>
         </details>
       )}
