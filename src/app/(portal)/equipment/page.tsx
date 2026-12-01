@@ -142,31 +142,37 @@ async function HistoryTab({ search }: { search: Search }) {
 
   return (
     <>
-      <form method="get" className="flex flex-wrap items-end gap-3 rounded-lg border border-line bg-surface-raised p-4">
+      <form method="get" className="flex flex-col gap-3 rounded-lg border border-line bg-surface-raised p-4">
         <input type="hidden" name="tab" value="history" />
-        <label className="flex flex-col gap-1 text-sm font-medium">Equipment
-          <select name="equipment" defaultValue={equipmentFilter ?? ""} className={field}>
-            <option value="">All equipment</option>
-            {listRes.rows.map((e) => <option key={e.id} value={e.id}>{equipmentLabel(e)}</option>)}
-          </select>
-        </label>
-        <label className="flex flex-col gap-1 text-sm font-medium">Checklist
-          <select name="category" defaultValue={categoryFilter ?? ""} className={field}>
-            <option value="">All checklists</option>
-            {CHECKLISTS.map((k) => <option key={k} value={k}>{CATEGORIES[k].label}</option>)}
-          </select>
-        </label>
-        <label className="flex flex-col gap-1 text-sm font-medium">Month
-          <input type="month" name="month" defaultValue={search.month ?? ""} className={field} />
-        </label>
-        <label className="flex min-h-11 items-center gap-2 text-sm font-medium">
-          <input type="checkbox" name="issues" value="1" defaultChecked={issuesOnly} className="h-5 w-5 accent-brand-text" />
-          Needs attention only
-        </label>
-        {/* Same size, same height as the fields, and lined up with them along the bottom. */}
-        <div className="flex gap-2 self-end">
-          <button className="btn-primary min-w-24 px-5">Filter</button>
-          <Link href="/equipment?tab=history" className="btn-outline min-w-24 px-5">Clear</Link>
+        <div className="flex max-w-xl flex-col gap-3">
+          <label className="flex flex-col gap-1 text-sm font-medium">Equipment
+            <select name="equipment" defaultValue={equipmentFilter ?? ""} className={field}>
+              <option value="">All equipment</option>
+              {listRes.rows.map((e) => <option key={e.id} value={e.id}>{equipmentLabel(e)}</option>)}
+            </select>
+          </label>
+          {/* Checklist and month sit side by side under the equipment drop-down. */}
+          <div className="grid grid-cols-2 gap-3">
+            <label className="flex min-w-0 flex-col gap-1 text-sm font-medium">Checklist
+              <select name="category" defaultValue={categoryFilter ?? ""} className={field}>
+                <option value="">All checklists</option>
+                {CHECKLISTS.map((k) => <option key={k} value={k}>{CATEGORIES[k].label}</option>)}
+              </select>
+            </label>
+            <label className="flex min-w-0 flex-col gap-1 text-sm font-medium">Month
+              <input type="month" name="month" defaultValue={search.month ?? ""} className={field} />
+            </label>
+          </div>
+        </div>
+        <div className="flex flex-wrap items-center gap-x-6 gap-y-3">
+          <label className="flex min-h-11 items-center gap-2 text-sm font-medium">
+            <input type="checkbox" name="issues" value="1" defaultChecked={issuesOnly} className="h-5 w-5 accent-brand-text" />
+            Needs attention only
+          </label>
+          <div className="flex gap-2">
+            <button className="btn-primary min-w-24 px-5">Filter</button>
+            <Link href="/equipment?tab=history" className="btn-outline min-w-24 px-5">Clear</Link>
+          </div>
         </div>
       </form>
 
