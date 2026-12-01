@@ -44,6 +44,8 @@ const uuid = (s: unknown): s is string => typeof s === "string" && /^[0-9a-f-]{3
 const fmtDateTime = (d: Date) => new Intl.DateTimeFormat("en-GB", { dateStyle: "medium", timeStyle: "short", timeZone: "Europe/London" }).format(d);
 const fmtDate = (d: Date) => new Intl.DateTimeFormat("en-GB", { dateStyle: "medium", timeZone: "Europe/London" }).format(d);
 const field = "rounded border border-line bg-white px-3 py-2 font-normal";
+/** The History filter boxes: all the same height, filling their column. */
+const filterBox = "h-10 w-full rounded border border-line bg-white px-3 font-normal";
 const primary = "self-start btn-primary";
 const small = "btn-sm";
 /** "Hedge cutter (Stihl, HS 45)": brand and model/serial in brackets when they have been recorded. */
@@ -142,36 +144,36 @@ async function HistoryTab({ search }: { search: Search }) {
 
   return (
     <>
-      <form method="get" className="flex flex-col gap-3 rounded-lg border border-line bg-surface-raised p-4">
+      <form method="get" className="flex w-fit max-w-full flex-col gap-3 rounded-lg border border-line bg-surface-raised p-4">
         <input type="hidden" name="tab" value="history" />
-        <div className="flex max-w-xl flex-col gap-3">
+        <div className="flex w-[22rem] max-w-full flex-col gap-3">
           <label className="flex flex-col gap-1 text-sm font-medium">Equipment
-            <select name="equipment" defaultValue={equipmentFilter ?? ""} className={field}>
+            <select name="equipment" defaultValue={equipmentFilter ?? ""} className={filterBox}>
               <option value="">All equipment</option>
               {listRes.rows.map((e) => <option key={e.id} value={e.id}>{equipmentLabel(e)}</option>)}
             </select>
           </label>
           {/* Checklist and month sit side by side under the equipment drop-down. */}
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-2 gap-3 [&_input]:w-full [&_select]:w-full">
             <label className="flex min-w-0 flex-col gap-1 text-sm font-medium">Checklist
-              <select name="category" defaultValue={categoryFilter ?? ""} className={field}>
+              <select name="category" defaultValue={categoryFilter ?? ""} className={filterBox}>
                 <option value="">All checklists</option>
                 {CHECKLISTS.map((k) => <option key={k} value={k}>{CATEGORIES[k].label}</option>)}
               </select>
             </label>
             <label className="flex min-w-0 flex-col gap-1 text-sm font-medium">Month
-              <input type="month" name="month" defaultValue={search.month ?? ""} className={field} />
+              <input type="month" name="month" defaultValue={search.month ?? ""} className={filterBox} />
             </label>
           </div>
         </div>
-        <div className="flex flex-wrap items-center gap-x-6 gap-y-3">
+        <div className="flex w-[22rem] max-w-full flex-wrap items-center justify-between gap-x-4 gap-y-2">
           <label className="flex min-h-11 items-center gap-2 text-sm font-medium">
             <input type="checkbox" name="issues" value="1" defaultChecked={issuesOnly} className="h-5 w-5 accent-brand-text" />
             Needs attention only
           </label>
           <div className="flex gap-2">
-            <button className="btn-primary min-w-24 px-5">Filter</button>
-            <Link href="/equipment?tab=history" className="btn-outline min-w-24 px-5">Clear</Link>
+            <button className="btn-primary h-10 min-w-20 px-4 py-0">Filter</button>
+            <Link href="/equipment?tab=history" className="btn-outline h-10 min-w-20 px-4 py-0">Clear</Link>
           </div>
         </div>
       </form>
