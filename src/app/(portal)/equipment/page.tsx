@@ -238,7 +238,7 @@ function EditSection({ id, title, children }: { id: string; title: string; child
 
 type Asset = {
   id: string; name: string; category: CategoryKey; brand: string; model_serial: string; spare_parts: string; notes: string;
-  manuals: { id: string; name: string; size: number }[]; active: boolean; last_checked: Date | null; check_count: number;
+  manuals: { id: string; name: string; size: number }[]; active: boolean; last_checked: Date | null; check_count: number; checked_this_month: boolean;
   spare_parts_updated_at: Date | null; spare_parts_updated_by_name: string | null; images: { id: string; name: string }[];
 };
 
@@ -252,7 +252,9 @@ async function AssetsTab({ isAdmin, openId, q, nonce }: { isAdmin: boolean; open
             (SELECT COALESCE(json_agg(json_build_object('id', im.id, 'name', im.original_filename) ORDER BY im.created_at), '[]')
                FROM equipment_images im WHERE im.equipment_id = e.id) AS images,
             (SELECT max(c.checked_at) FROM equipment_checks c WHERE c.equipment_id = e.id) AS last_checked,
-            (SELECT count(*)::int FROM equipment_checks c WHERE c.equipment_id = e.id) AS check_count
+            (SELECT count(*)::int FROM equipment_checks c WHERE c.equipment_id = e.id) AS check_count,
+            EXISTS (SELECT 1 FROM equipment_checks c WHERE c.equipment_id = e.id
+                     AND (c.checked_at AT TIME ZONE 'Europe/London') >= date_trunc('month', now() AT TIME ZONE 'Europe/London')) AS checked_this_month
        FROM equipment e
        LEFT JOIN users su ON su.id = e.spare_parts_updated_by
       WHERE (e.active OR $1::boolean)
@@ -263,38 +265,13 @@ async function AssetsTab({ isAdmin, openId, q, nonce }: { isAdmin: boolean; open
   );
   const total = (await db().query<{ n: number }>("SELECT count(*)::int AS n FROM equipment WHERE active OR $1::boolean", [isAdmin])).rows[0].n;
 
-  return (
-    <>
-      {total > 0 && (
-        <form method="get" role="search" className="flex flex-wrap items-end gap-3">
-          <input type="hidden" name="tab" value="assets" />
-          <label className="flex min-w-0 flex-1 basis-64 flex-col gap-1 text-sm font-medium">Search equipment
-            <input type="search" name="q" defaultValue={q} maxLength={100} placeholder="Name, brand, model, spare parts or notes" autoComplete="off" className={field} />
-          </label>
-          <button className="btn-primary min-w-24 px-5">Search</button>
-          {q && <Link href="/equipment?tab=assets" className="btn-outline min-w-24 px-5">Clear</Link>}
-        </form>
-      )}
-      {q && total > 0 && (
-        <p role="status" className="text-sm text-ink-muted">
-          {rows.length === 0 ? `No equipment matches "${q}".` : `Showing ${rows.length} of ${total} ${total === 1 ? "item" : "items"} matching "${q}".`}
-        </p>
-      )}
+  // "Checked" means at least one check was recorded this calendar month (UK time). Archived items are listed separately.
+  const active = rows.filter((e) => e.active);
+  const checkedRows = active.filter((e) => e.checked_this_month);
+  const uncheckedRows = active.filter((e) => !e.checked_this_month);
+  const archivedRows = rows.filter((e) => !e.active);
 
-      {rows.length === 0 ? (
-        total > 0 ? null : <p className="text-ink-muted">No equipment yet.{isAdmin ? " Add the first item above." : " An administrator will add it."}</p>
-      ) : (
-        (Object.keys(CATEGORIES) as CategoryKey[]).map((cat, _i, all) => {
-          const group = rows.filter((r) => r.category === cat);
-          if (group.length === 0) return null;
-          // Only show the group headings when equipment falls into more than one group.
-          const grouped = all.filter((c) => rows.some((r) => r.category === c)).length > 1;
-          return (
-            <section key={cat} aria-labelledby={`cat-${cat}`} className="flex flex-col gap-3">
-              <h2 id={`cat-${cat}`} className={grouped ? "text-xl font-semibold" : "sr-only"}>{CATEGORIES[cat].label}</h2>
-              <ul className="flex flex-col gap-3">
-                {group.map((e) => (
-                  // The key changes after every save, so the item is rebuilt from the saved data: file boxes come back empty and new files appear in the list.
+  const renderItem = (e: Asset) => (
                   <li key={`${e.id}-${nonce}`} className="rounded-lg border border-line bg-surface-raised">
                     {/* One line per item; the full details open underneath. Native details/summary, so it also works from the keyboard. */}
                     <details open={openId === e.id || (q !== "" && rows.length === 1)} className="group">
@@ -445,11 +422,54 @@ async function AssetsTab({ isAdmin, openId, q, nonce }: { isAdmin: boolean; open
                     </div>
                     </details>
                   </li>
-                ))}
-              </ul>
+  );
+
+  return (
+    <>
+      {total > 0 && (
+        <form method="get" role="search" className="flex flex-wrap items-end gap-3">
+          <input type="hidden" name="tab" value="assets" />
+          <label className="flex min-w-0 flex-1 basis-64 flex-col gap-1 text-sm font-medium">Search equipment
+            <input type="search" name="q" defaultValue={q} maxLength={100} placeholder="Name, brand, model, spare parts or notes" autoComplete="off" className={field} />
+          </label>
+          <button className="btn-primary min-w-24 px-5">Search</button>
+          {q && <Link href="/equipment?tab=assets" className="btn-outline min-w-24 px-5">Clear</Link>}
+        </form>
+      )}
+      {q && total > 0 && (
+        <p role="status" className="text-sm text-ink-muted">
+          {rows.length === 0 ? `No equipment matches "${q}".` : `Showing ${rows.length} of ${total} ${total === 1 ? "item" : "items"} matching "${q}".`}
+        </p>
+      )}
+
+      {rows.length === 0 ? (
+        total > 0 ? null : <p className="text-ink-muted">No equipment yet. Use Log new equipment on the dashboard to add the first item.</p>
+      ) : (
+        <>
+          {/* Two columns: what has had a check this calendar month and what has not. They stack on a phone. */}
+          <div className="grid items-start gap-6 lg:grid-cols-2">
+            {[
+              { id: "checked", title: "Equipment checked", sub: "Checked this month", list: checkedRows, empty: "Nothing has been checked yet this month." },
+              { id: "unchecked", title: "Equipment not checked", sub: "Not checked this month", list: uncheckedRows, empty: "Everything has been checked this month." },
+            ].map((col) => (
+              <section key={col.id} aria-labelledby={`col-${col.id}`} className="flex min-w-0 flex-col gap-3">
+                <h2 id={`col-${col.id}`} className="flex items-baseline gap-2 text-xl font-semibold">
+                  {col.title} <span className="rounded-full border border-line bg-white px-2 py-0.5 text-sm font-medium text-ink-muted">{col.list.length}</span>
+                </h2>
+                <p className="-mt-2 text-sm text-ink-muted">{col.sub}</p>
+                {col.list.length === 0 ? <p className="rounded-lg border border-dashed border-line p-4 text-sm text-ink-muted">{q ? "No matching equipment here." : col.empty}</p> : <ul className="flex flex-col gap-3">{col.list.map(renderItem)}</ul>}
+              </section>
+            ))}
+          </div>
+          {archivedRows.length > 0 && (
+            <section aria-labelledby="col-archived" className="flex flex-col gap-3">
+              <h2 id="col-archived" className="flex items-baseline gap-2 text-xl font-semibold">
+                Archived <span className="rounded-full border border-line bg-white px-2 py-0.5 text-sm font-medium text-ink-muted">{archivedRows.length}</span>
+              </h2>
+              <ul className="flex flex-col gap-3">{archivedRows.map(renderItem)}</ul>
             </section>
-          );
-        })
+          )}
+        </>
       )}
       {isAdmin && <p className="text-sm text-ink-muted">Archiving equipment hides it from the check form and monthly reminders. Its past checks are kept, and you can restore it at any time.</p>}
     </>
