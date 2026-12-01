@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import Link from "next/link";
 import { db } from "@/lib/db";
 import { requireUser } from "@/lib/auth";
@@ -222,6 +223,21 @@ async function HistoryTab({ search }: { search: Search }) {
   );
 }
 
+/**
+ * One tick-box section of the Edit details form. Ticking the box shows that section's fields (pure CSS: the box comes
+ * first so the fields can follow it with "peer-checked"). The fields stay in the form when hidden, so anything left
+ * unticked is saved exactly as it was. The tick-box has no name, so it is not submitted itself.
+ */
+function EditSection({ id, title, children }: { id: string; title: string; children: ReactNode }) {
+  return (
+    <div className="flex flex-wrap items-center gap-x-2 rounded border border-line bg-white px-3">
+      <input id={id} type="checkbox" className="peer h-5 w-5 accent-brand-text" />
+      <label htmlFor={id} className="flex min-h-11 flex-1 cursor-pointer items-center text-sm font-medium">Change {title.charAt(0).toLowerCase() + title.slice(1)}</label>
+      <div className="hidden w-full basis-full flex-col gap-3 border-t border-line py-3 peer-checked:flex">{children}</div>
+    </div>
+  );
+}
+
 type Asset = {
   id: string; name: string; category: CategoryKey; brand: string; model_serial: string; spare_parts: string; notes: string;
   manuals: { id: string; name: string; size: number }[]; active: boolean; last_checked: Date | null; check_count: number;
@@ -362,53 +378,64 @@ async function AssetsTab({ isAdmin, openId, q, nonce }: { isAdmin: boolean; open
                         <details className="rounded border border-line">
                           <summary className="cursor-pointer px-3 py-2 text-sm font-medium">Edit details<span className="sr-only"> for {e.name}</span></summary>
                           <form action={updateEquipment.bind(null, e.id)} className="flex flex-col gap-3 border-t border-line p-3">
-                            <label className="flex flex-col gap-1 text-sm font-medium">Equipment name
-                              <input name="name" required maxLength={120} defaultValue={e.name} className={field} />
-                            </label>
-                            <label className="flex flex-col gap-1 text-sm font-medium">Brand
-                              <input name="brand" maxLength={100} defaultValue={e.brand} className={field} />
-                            </label>
-                            <label className="flex flex-col gap-1 text-sm font-medium">Model / serial number
-                              <input name="model_serial" maxLength={200} defaultValue={e.model_serial} className={field} />
-                            </label>
-                            <label className="flex flex-col gap-1 text-sm font-medium">Spare parts
-                              <textarea name="spare_parts" rows={2} maxLength={2000} defaultValue={e.spare_parts} className={field} />
-                            </label>
-                            <label className="flex flex-col gap-1 text-sm font-medium">Notes
-                              <textarea name="notes" rows={2} maxLength={2000} defaultValue={e.notes} className={field} />
-                            </label>
-                            <label className="flex flex-col gap-1 text-sm font-medium">Add manuals (PDF, {e.manuals.length} of {MAX_EQUIPMENT_MANUALS} used)
-                              <input type="file" name="manual" accept="application/pdf,.pdf" multiple className={field} />
-                            </label>
-                            {e.manuals.length > 0 && (
-                              <fieldset className="flex flex-col">
-                                <legend className="text-sm font-medium">Tick any manual to remove it when you save</legend>
-                                {e.manuals.map((m) => (
-                                  <label key={m.id} className="flex min-h-11 items-center gap-2 text-sm">
-                                    <input type="checkbox" name="remove_manual" value={m.id} className="h-5 w-5 accent-brand-text" /> Remove {m.name}
-                                  </label>
-                                ))}
-                              </fieldset>
-                            )}
-                            <label className="flex flex-col gap-1 text-sm font-medium">Add pictures ({e.images.length} of {MAX_EQUIPMENT_IMAGES} used, JPEG, PNG or WebP)
-                              <input type="file" name="images" accept="image/jpeg,image/png,image/webp" multiple className={field} />
-                            </label>
-                            {e.images.length > 0 && (
-                              <fieldset className="flex flex-col gap-2">
-                                <legend className="text-sm font-medium">Tick any picture to remove it when you save</legend>
-                                <ul className="flex flex-wrap gap-3">
-                                  {e.images.map((im, n) => (
-                                    <li key={im.id} className="flex flex-col gap-1">
-                                      {/* eslint-disable-next-line @next/next/no-img-element */}
-                                      <img src={`/equipment/photo/${im.id}?size=thumb`} alt="" loading="lazy" decoding="async" className="h-20 w-28 rounded border border-line object-cover" />
-                                      <label className="flex min-h-11 items-center gap-2 text-sm">
-                                        <input type="checkbox" name="remove_image" value={im.id} className="h-5 w-5 accent-brand-text" /> Remove picture {n + 1}
-                                      </label>
-                                    </li>
+                            <p className="text-sm text-ink-muted">Tick the parts you want to change. You can tick as many as you need, then save once. Anything left unticked stays as it is.</p>
+                            <EditSection id={`${e.id}-${nonce}-s-details`} title="Name, brand and model / serial number">
+                              <label className="flex flex-col gap-1 text-sm font-medium">Equipment name
+                                <input name="name" required maxLength={120} defaultValue={e.name} className={field} />
+                              </label>
+                              <label className="flex flex-col gap-1 text-sm font-medium">Brand
+                                <input name="brand" maxLength={100} defaultValue={e.brand} className={field} />
+                              </label>
+                              <label className="flex flex-col gap-1 text-sm font-medium">Model / serial number
+                                <input name="model_serial" maxLength={200} defaultValue={e.model_serial} className={field} />
+                              </label>
+                            </EditSection>
+                            <EditSection id={`${e.id}-${nonce}-s-spare`} title="Spare parts">
+                              <label className="flex flex-col gap-1 text-sm font-medium">Spare parts
+                                <textarea name="spare_parts" rows={3} maxLength={2000} defaultValue={e.spare_parts} className={field} />
+                              </label>
+                            </EditSection>
+                            <EditSection id={`${e.id}-${nonce}-s-notes`} title="Notes">
+                              <label className="flex flex-col gap-1 text-sm font-medium">Notes
+                                <textarea name="notes" rows={3} maxLength={2000} defaultValue={e.notes} className={field} />
+                              </label>
+                            </EditSection>
+                            <EditSection id={`${e.id}-${nonce}-s-manuals`} title={`Manuals (${e.manuals.length} of ${MAX_EQUIPMENT_MANUALS} used)`}>
+                              <label className="flex flex-col gap-1 text-sm font-medium">Add manuals (PDF)
+                                <input type="file" name="manual" accept="application/pdf,.pdf" multiple className={field} />
+                              </label>
+                              {e.manuals.length > 0 && (
+                                <fieldset className="flex flex-col">
+                                  <legend className="text-sm font-medium">Tick any manual to remove it when you save</legend>
+                                  {e.manuals.map((m) => (
+                                    <label key={m.id} className="flex min-h-11 items-center gap-2 text-sm">
+                                      <input type="checkbox" name="remove_manual" value={m.id} className="h-5 w-5 accent-brand-text" /> Remove {m.name}
+                                    </label>
                                   ))}
-                                </ul>
-                              </fieldset>
-                            )}
+                                </fieldset>
+                              )}
+                            </EditSection>
+                            <EditSection id={`${e.id}-${nonce}-s-pictures`} title={`Pictures (${e.images.length} of ${MAX_EQUIPMENT_IMAGES} used)`}>
+                              <label className="flex flex-col gap-1 text-sm font-medium">Add pictures (JPEG, PNG or WebP)
+                                <input type="file" name="images" accept="image/jpeg,image/png,image/webp" multiple className={field} />
+                              </label>
+                              {e.images.length > 0 && (
+                                <fieldset className="flex flex-col gap-2">
+                                  <legend className="text-sm font-medium">Tick any picture to remove it when you save</legend>
+                                  <ul className="flex flex-wrap gap-3">
+                                    {e.images.map((im, n) => (
+                                      <li key={im.id} className="flex flex-col gap-1">
+                                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                                        <img src={`/equipment/photo/${im.id}?size=thumb`} alt="" loading="lazy" decoding="async" className="h-20 w-28 rounded border border-line object-cover" />
+                                        <label className="flex min-h-11 items-center gap-2 text-sm">
+                                          <input type="checkbox" name="remove_image" value={im.id} className="h-5 w-5 accent-brand-text" /> Remove picture {n + 1}
+                                        </label>
+                                      </li>
+                                    ))}
+                                  </ul>
+                                </fieldset>
+                              )}
+                            </EditSection>
                             <button className={primary}>Save changes</button>
                           </form>
                         </details>
