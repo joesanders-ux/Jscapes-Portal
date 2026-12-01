@@ -286,7 +286,7 @@ async function AssetsTab({ isAdmin, openId, q, nonce }: { isAdmin: boolean; open
                       <span className="ml-auto flex flex-wrap gap-x-3 text-xs text-ink-muted">
                         {e.manuals.length > 0 && <span>{e.manuals.length} {e.manuals.length === 1 ? "manual" : "manuals"}</span>}
                         {e.images.length > 0 && <span>{e.images.length} {e.images.length === 1 ? "picture" : "pictures"}</span>}
-                        <span>{e.last_checked ? `Last checked ${fmtDate(e.last_checked)}` : "Not checked yet"}</span>
+                        {e.last_checked && <span>Last checked {fmtDate(e.last_checked)}</span>}
                         <span className="rounded-full border border-line bg-white px-2.5 py-0.5 font-semibold text-ink">Checked {e.check_count} {e.check_count === 1 ? "time" : "times"}</span>
                       </span>
                     </summary>
