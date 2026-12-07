@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
 import { useFormState, useFormStatus } from "react-dom";
 import { submitEquipmentCheck, type CheckState } from "./actions";
 import { CATEGORIES, ITEMS, MAX_CHECK_PHOTOS, isOptionalItem, type ChecklistKey } from "@/lib/equipment-shared";
@@ -9,34 +9,39 @@ export type EquipmentOption = { id: string; label: string };
 const field = "rounded border border-line bg-white px-3 py-2 font-normal";
 
 /**
- * Drop-down of equipment where any number of items can be ticked. The list is a native <details>, so it works
- * from the keyboard. A hidden required field makes the browser ask for at least one when nothing is ticked.
+ * Drop-down of equipment where any number of items can be ticked. It is a button that opens a list (plain state, no
+ * <details>), so it behaves the same in every browser. The list closes with Done, Escape, or by moving away from it.
+ * A hidden required field makes the browser ask for at least one when nothing is ticked.
  */
 function EquipmentPicker({ equipment, selected, setSelected }: { equipment: EquipmentOption[]; selected: string[]; setSelected: (ids: string[]) => void }) {
+  const [open, setOpen] = useState(false);
   const names = equipment.filter((e) => selected.includes(e.id)).map((e) => e.label);
   const summary = names.length === 0 ? "Choose equipment" : names.length <= 2 ? names.join(", ") : `${names.length} pieces of equipment selected`;
   const toggle = (id: string) => setSelected(selected.includes(id) ? selected.filter((x) => x !== id) : [...selected, id]);
-  // Close the list when the person clicks or tabs away from it, like an ordinary drop-down.
-  const ref = useRef<HTMLDetailsElement>(null);
-  useEffect(() => {
-    const close = (ev: Event) => { if (ref.current?.open && ev.target instanceof Node && !ref.current.contains(ev.target)) ref.current.open = false; };
-    document.addEventListener("pointerdown", close);
-    document.addEventListener("focusin", close);
-    return () => { document.removeEventListener("pointerdown", close); document.removeEventListener("focusin", close); };
-  }, []);
   return (
-    <div className="flex flex-col gap-1">
+    <div
+      className="relative flex flex-col gap-1"
+      onBlur={(ev) => { if (!ev.currentTarget.contains(ev.relatedTarget as Node | null)) setOpen(false); }}
+      onKeyDown={(ev) => { if (ev.key === "Escape") setOpen(false); }}
+    >
       <span id="equipment-label" className="text-sm font-medium">Equipment (choose one or more)</span>
-      <details ref={ref} className="group relative">
-        <summary aria-labelledby="equipment-label" className={`${field} flex min-h-11 cursor-pointer list-none items-center justify-between gap-2 [&::-webkit-details-marker]:hidden`}>
-          <span className={names.length === 0 ? "text-ink-muted" : ""}>{summary}</span>
-          <span aria-hidden="true" className="transition-transform group-open:rotate-180">▾</span>
-        </summary>
-        <div className="absolute left-0 right-0 z-30 mt-1 max-h-72 overflow-y-auto rounded border border-line bg-white shadow-lg">
+      <button
+        type="button"
+        aria-haspopup="true"
+        aria-expanded={open}
+        aria-labelledby="equipment-label equipment-summary"
+        onClick={() => setOpen((o) => !o)}
+        className={`${field} flex min-h-11 w-full items-center justify-between gap-2 text-left`}
+      >
+        <span id="equipment-summary" className={names.length === 0 ? "text-ink-muted" : ""}>{summary}</span>
+        <span aria-hidden="true">{open ? "▴" : "▾"}</span>
+      </button>
+      {open && (
+        <div className="absolute left-0 right-0 top-full z-30 mt-1 max-h-72 overflow-y-auto rounded border border-line bg-white shadow-lg">
           <div className="flex gap-2 border-b border-line p-2">
             <button type="button" onClick={() => setSelected(equipment.map((e) => e.id))} className="btn-sm">Select all</button>
             <button type="button" onClick={() => setSelected([])} className="btn-sm">Clear</button>
-            <button type="button" onClick={() => { if (ref.current) ref.current.open = false; }} className="btn-sm ml-auto">Done</button>
+            <button type="button" onClick={() => setOpen(false)} className="btn-sm ml-auto">Done</button>
           </div>
           <ul>
             {equipment.map((e) => (
@@ -49,7 +54,9 @@ function EquipmentPicker({ equipment, selected, setSelected }: { equipment: Equi
             ))}
           </ul>
         </div>
-      </details>
+      )}
+      {/* Ticked items must still be submitted when the list is closed, so they are sent as hidden fields then. */}
+      {!open && selected.map((id) => <input key={id} type="hidden" name="equipment" value={id} />)}
       {/* Not shown: only there so the browser asks for a choice when nothing is ticked. */}
       <input tabIndex={-1} aria-hidden="true" required value={selected.length > 0 ? "chosen" : ""} onChange={() => {}} className="pointer-events-none -mt-1 h-0 w-0 opacity-0" />
     </div>
