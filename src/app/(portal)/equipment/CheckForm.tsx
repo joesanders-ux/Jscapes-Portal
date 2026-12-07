@@ -1,5 +1,5 @@
 "use client";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useFormState, useFormStatus } from "react-dom";
 import { submitEquipmentCheck, type CheckState } from "./actions";
 import { CATEGORIES, ITEMS, MAX_CHECK_PHOTOS, isOptionalItem, type ChecklistKey } from "@/lib/equipment-shared";
@@ -16,18 +16,27 @@ function EquipmentPicker({ equipment, selected, setSelected }: { equipment: Equi
   const names = equipment.filter((e) => selected.includes(e.id)).map((e) => e.label);
   const summary = names.length === 0 ? "Choose equipment" : names.length <= 2 ? names.join(", ") : `${names.length} pieces of equipment selected`;
   const toggle = (id: string) => setSelected(selected.includes(id) ? selected.filter((x) => x !== id) : [...selected, id]);
+  // Close the list when the person clicks or tabs away from it, like an ordinary drop-down.
+  const ref = useRef<HTMLDetailsElement>(null);
+  useEffect(() => {
+    const close = (ev: Event) => { if (ref.current?.open && ev.target instanceof Node && !ref.current.contains(ev.target)) ref.current.open = false; };
+    document.addEventListener("pointerdown", close);
+    document.addEventListener("focusin", close);
+    return () => { document.removeEventListener("pointerdown", close); document.removeEventListener("focusin", close); };
+  }, []);
   return (
     <div className="flex flex-col gap-1">
       <span id="equipment-label" className="text-sm font-medium">Equipment (choose one or more)</span>
-      <details className="group relative">
+      <details ref={ref} className="group relative">
         <summary aria-labelledby="equipment-label" className={`${field} flex min-h-11 cursor-pointer list-none items-center justify-between gap-2 [&::-webkit-details-marker]:hidden`}>
           <span className={names.length === 0 ? "text-ink-muted" : ""}>{summary}</span>
           <span aria-hidden="true" className="transition-transform group-open:rotate-180">▾</span>
         </summary>
-        <div className="mt-1 max-h-72 overflow-y-auto rounded border border-line bg-white shadow-md">
+        <div className="absolute left-0 right-0 z-30 mt-1 max-h-72 overflow-y-auto rounded border border-line bg-white shadow-lg">
           <div className="flex gap-2 border-b border-line p-2">
             <button type="button" onClick={() => setSelected(equipment.map((e) => e.id))} className="btn-sm">Select all</button>
             <button type="button" onClick={() => setSelected([])} className="btn-sm">Clear</button>
+            <button type="button" onClick={() => { if (ref.current) ref.current.open = false; }} className="btn-sm ml-auto">Done</button>
           </div>
           <ul>
             {equipment.map((e) => (
