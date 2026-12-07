@@ -145,9 +145,9 @@ async function HistoryTab({ search }: { search: Search }) {
 
   return (
     <>
-      <form method="get" className="flex w-fit max-w-full flex-col gap-3 rounded-lg border border-line bg-surface-raised p-4">
+      <form method="get" className="flex w-full flex-col gap-3 rounded-lg border border-line bg-surface-raised p-4">
         <input type="hidden" name="tab" value="history" />
-        <div className="flex w-[22rem] max-w-full flex-col gap-3">
+        <div className="flex w-full flex-col gap-3">
           <label className="flex flex-col gap-1 text-sm font-medium">Equipment
             <select name="equipment" defaultValue={equipmentFilter ?? ""} className={filterBox}>
               <option value="">All equipment</option>
@@ -167,7 +167,7 @@ async function HistoryTab({ search }: { search: Search }) {
             </label>
           </div>
         </div>
-        <div className="flex w-[22rem] max-w-full flex-wrap items-center justify-between gap-x-4 gap-y-2">
+        <div className="flex w-full flex-wrap items-center justify-between gap-x-4 gap-y-2">
           <label className="flex min-h-11 items-center gap-2 text-sm font-medium">
             <input type="checkbox" name="issues" value="1" defaultChecked={issuesOnly} className="h-5 w-5 accent-brand-text" />
             Needs attention only
