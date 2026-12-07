@@ -92,7 +92,7 @@ export function CheckForm({ checklist, equipment, defaultEquipment }: { checklis
       </fieldset>
 
       <label className="flex flex-col gap-1 text-sm font-medium">
-        Notes{needsNotes ? " - required: explain anything not ticked" : " - optional"}
+        Notes
         <textarea name="notes" rows={3} maxLength={2000} required={needsNotes} className={field} />
       </label>
 
