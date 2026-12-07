@@ -8,7 +8,7 @@ import { MAX_PDF_BYTES, storageConfigured } from "@/lib/storage";
 import { EquipmentDashboard } from "./EquipmentDashboard";
 import { setEquipmentActive, updateEquipment, updateSpareParts } from "./actions";
 
-type Search = { panel?: string; form?: string; item?: string; q?: string; open?: string; n?: string; tab?: string; equipment?: string; category?: string; month?: string; issues?: string; error?: string; done?: string };
+type Search = { edit?: string; panel?: string; form?: string; item?: string; q?: string; open?: string; n?: string; tab?: string; equipment?: string; category?: string; month?: string; issues?: string; error?: string; done?: string };
 
 const ERRORS: Record<string, string> = {
   name: "Enter a name for the equipment.",
@@ -100,7 +100,7 @@ export default async function EquipmentPage({ searchParams }: { searchParams: Se
       </div>
 
       {tab === "history" && <HistoryTab search={searchParams} />}
-      {tab === "assets" && <AssetsTab isAdmin={isAdmin} q={(searchParams.q ?? "").trim().slice(0, 100)} openId={searchParams.open} nonce={searchParams.n ?? ""} />}
+      {tab === "assets" && <AssetsTab isAdmin={isAdmin} q={(searchParams.q ?? "").trim().slice(0, 100)} openId={searchParams.open} editId={searchParams.edit} nonce={searchParams.n ?? ""} />}
     </div>
   );
 }
@@ -261,7 +261,7 @@ type Asset = {
   spare_parts_updated_at: Date | null; spare_parts_updated_by_name: string | null; images: { id: string; name: string }[];
 };
 
-async function AssetsTab({ isAdmin, openId, q, nonce }: { isAdmin: boolean; openId?: string; q: string; nonce: string }) {
+async function AssetsTab({ isAdmin, openId, editId, q, nonce }: { isAdmin: boolean; openId?: string; editId?: string; q: string; nonce: string }) {
   // Staff see the active equipment. Admins also see archived items so they can restore them.
   const { rows } = await db().query<Asset>(
     `SELECT e.id, e.name, e.category, e.brand, e.model_serial, e.spare_parts, e.notes, e.active,
@@ -283,10 +283,10 @@ async function AssetsTab({ isAdmin, openId, q, nonce }: { isAdmin: boolean; open
   const total = (await db().query<{ n: number }>("SELECT count(*)::int AS n FROM equipment WHERE active OR $1::boolean", [isAdmin])).rows[0].n;
 
   const renderItem = (e: Asset) => (
-                  <li key={`${e.id}-${nonce}`} className="rounded-lg border border-line bg-surface-raised">
+                  <li key={`${e.id}-${nonce}`} id={`item-${e.id}`} className="relative rounded-lg border border-line bg-surface-raised">
                     {/* One line per item; the full details open underneath. Native details/summary, so it also works from the keyboard. */}
-                    <details open={openId === e.id || (q !== "" && rows.length === 1)} className="group">
-                    <summary className="flex min-h-11 cursor-pointer list-none flex-wrap items-center gap-x-3 gap-y-1 px-4 py-3 [&::-webkit-details-marker]:hidden">
+                    <details open={openId === e.id || editId === e.id || (q !== "" && rows.length === 1)} className="group">
+                    <summary className={`flex min-h-11 cursor-pointer list-none flex-wrap items-center gap-x-3 gap-y-1 py-3 pl-4 [&::-webkit-details-marker]:hidden ${isAdmin ? "pr-14" : "pr-4"}`}>
                       <span aria-hidden="true" className="inline-block transition-transform group-open:rotate-90">▸</span>
                       <h3 className="font-semibold">{e.name}</h3>
                       {e.brand && <span className="text-sm text-ink-muted">{e.brand}</span>}
@@ -295,7 +295,7 @@ async function AssetsTab({ isAdmin, openId, q, nonce }: { isAdmin: boolean; open
                         {e.manuals.length > 0 && <span>{e.manuals.length} {e.manuals.length === 1 ? "manual" : "manuals"}</span>}
                         {e.images.length > 0 && <span>{e.images.length} {e.images.length === 1 ? "picture" : "pictures"}</span>}
                         {e.last_checked && <span>Last checked {fmtDate(e.last_checked)}</span>}
-                        <span className="rounded-full border border-line bg-white px-2.5 py-0.5 font-semibold text-ink">Checked {e.check_count} {e.check_count === 1 ? "time" : "times"}</span>
+                        {e.check_count > 0 && <span className="rounded-full border border-line bg-white px-2.5 py-0.5 font-semibold text-ink">Checked {e.check_count} {e.check_count === 1 ? "time" : "times"}</span>}
                       </span>
                     </summary>
                     <div className="border-t border-line p-4">
@@ -304,9 +304,11 @@ async function AssetsTab({ isAdmin, openId, q, nonce }: { isAdmin: boolean; open
                       <dd>{e.brand || "Not recorded"}</dd>
                       <dt className="text-ink-muted">Model / serial number</dt>
                       <dd>{e.model_serial || "Not recorded"}</dd>
+                      {e.spare_parts && (
+                      <>
                       <dt className="text-ink-muted">Spare parts</dt>
                       <dd>
-                        <span className="whitespace-pre-line">{e.spare_parts || "Not recorded"}</span>
+                        <span className="whitespace-pre-line">{e.spare_parts}</span>
                         {e.spare_parts_updated_at && (
                           <span className="block text-xs text-ink-muted">
                             Updated {fmtDate(e.spare_parts_updated_at)}{e.spare_parts_updated_by_name ? ` by ${e.spare_parts_updated_by_name}` : ""}
@@ -325,6 +327,8 @@ async function AssetsTab({ isAdmin, openId, q, nonce }: { isAdmin: boolean; open
                           </details>
                         )}
                       </dd>
+                      </>
+                      )}
                       <dt className="text-ink-muted">{e.manuals.length > 1 ? "Manuals" : "Manual"}</dt>
                       <dd>
                         {e.manuals.length === 0 ? "No manual uploaded" : (
@@ -362,8 +366,12 @@ async function AssetsTab({ isAdmin, openId, q, nonce }: { isAdmin: boolean; open
 
                     {isAdmin && (
                       <div className="mt-3 flex flex-col gap-3">
-                        <details className="rounded border border-line">
-                          <summary className="cursor-pointer px-3 py-2 text-sm font-medium">Edit details<span className="sr-only"> for {e.name}</span></summary>
+                        {editId === e.id && (
+                        <div className="rounded border border-line">
+                          <div className="flex items-center justify-between gap-3 px-3 py-2">
+                            <h4 className="text-sm font-semibold">Edit {e.name}</h4>
+                            <Link href={`/equipment?tab=assets&open=${e.id}${q ? `&q=${encodeURIComponent(q)}` : ""}#item-${e.id}`} className="btn-sm">Cancel</Link>
+                          </div>
                           <form action={updateEquipment.bind(null, e.id)} className="flex flex-col gap-3 border-t border-line p-3">
                             <p className="text-sm text-ink-muted">Tick the parts you want to change. You can tick as many as you need, then save once. Anything left unticked stays as it is.</p>
                             <EditSection id={`${e.id}-${nonce}-s-details`} title="Name, brand and model / serial number">
@@ -425,7 +433,8 @@ async function AssetsTab({ isAdmin, openId, q, nonce }: { isAdmin: boolean; open
                             </EditSection>
                             <button className={primary}>Save changes</button>
                           </form>
-                        </details>
+                        </div>
+                        )}
                         <form action={setEquipmentActive.bind(null, e.id, !e.active)}>
                           <button className={small}>{e.active ? "Archive" : "Restore"}<span className="sr-only"> {e.name}</span></button>
                         </form>
@@ -433,6 +442,16 @@ async function AssetsTab({ isAdmin, openId, q, nonce }: { isAdmin: boolean; open
                     )}
                     </div>
                     </details>
+                    {isAdmin && (
+                      <Link
+                        href={`/equipment?tab=assets&open=${e.id}&edit=${e.id}${q ? `&q=${encodeURIComponent(q)}` : ""}#item-${e.id}`}
+                        className="absolute right-2 top-1.5 flex h-11 w-11 items-center justify-center rounded-md border border-transparent text-ink-muted hover:border-line hover:bg-white hover:text-ink hover:shadow-sm"
+                        title="Edit"
+                      >
+                        <svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M12 20h9" /><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z" /></svg>
+                        <span className="sr-only">Edit {e.name}</span>
+                      </Link>
+                    )}
                   </li>
   );
 
