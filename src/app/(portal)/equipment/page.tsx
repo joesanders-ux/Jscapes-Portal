@@ -192,14 +192,20 @@ async function HistoryTab({ search }: { search: Search }) {
             <li key={c.id} className={`rounded-lg border bg-surface-raised ${c.flagged ? "border-warn" : "border-line"}`}>
               {/* Checks that need attention start open; clean ones are collapsed so the list is quick to scan. */}
               <details open={c.flagged}>
-                <summary className="flex cursor-pointer flex-wrap items-center gap-x-3 gap-y-1 p-4">
-                  <span className="font-semibold">{equipmentLabel(c)}</span>
-                  <span className="text-sm text-ink-muted">{CATEGORIES[c.category].label}</span>
-                  <span className="text-sm text-ink-muted">{fmtDateTime(c.checked_at)}{c.checked_by ? ` by ${c.checked_by}` : ""}</span>
-                  {c.images.length > 0 && <span className="text-sm text-ink-muted">{c.images.length} {c.images.length === 1 ? "photo" : "photos"}</span>}
-                  {c.flagged
-                    ? <span className="rounded bg-warn px-2 py-0.5 text-xs font-bold text-white">NEEDS ATTENTION</span>
-                    : <span className="rounded border border-brand-text px-2 py-0.5 text-xs font-semibold text-brand-text"><span aria-hidden="true">✓</span> All OK</span>}
+                <summary className="flex cursor-pointer flex-wrap items-center justify-between gap-x-3 gap-y-2 p-4">
+                  <span className="flex min-w-0 flex-col gap-0.5">
+                    <span className="flex flex-wrap items-baseline gap-x-3">
+                      <span className="font-semibold">{CATEGORIES[c.category].label}</span>
+                      <span className="text-sm text-ink-muted">{fmtDateTime(c.checked_at)}{c.checked_by ? ` by ${c.checked_by}` : ""}</span>
+                    </span>
+                    <span className="text-sm">{equipmentLabel(c)}</span>
+                  </span>
+                  <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                    {c.images.length > 0 && <span className="text-sm text-ink-muted">{c.images.length} {c.images.length === 1 ? "photo" : "photos"}</span>}
+                    {c.flagged
+                      ? <span className="rounded bg-warn px-2 py-0.5 text-xs font-bold text-white">NEEDS ATTENTION</span>
+                      : <span className="rounded border border-brand-text px-2 py-0.5 text-xs font-semibold text-brand-text"><span aria-hidden="true">✓</span> Submitted</span>}
+                  </span>
                 </summary>
                 <div className="border-t border-line p-4">
                   <ul className="flex flex-col gap-2">
