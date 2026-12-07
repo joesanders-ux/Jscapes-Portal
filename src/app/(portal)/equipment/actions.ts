@@ -5,7 +5,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { db } from "@/lib/db";
 import { requireAdmin, requireUser } from "@/lib/auth";
-import { CATEGORIES, ITEMS, MAX_CHECK_PHOTOS, MAX_EQUIPMENT_IMAGES, MAX_EQUIPMENT_MANUALS, MAX_EQUIPMENT_UPLOAD_BYTES, isChecklist, isOptionalItem, type Result } from "@/lib/equipment-shared";
+import { CATEGORIES, ITEMS, MAX_CHECK_EQUIPMENT, MAX_CHECK_PHOTOS, MAX_EQUIPMENT_IMAGES, MAX_EQUIPMENT_MANUALS, MAX_EQUIPMENT_UPLOAD_BYTES, isChecklist, isOptionalItem, type Result } from "@/lib/equipment-shared";
 import { processImage, type ProcessedImage } from "@/lib/job-images";
 import { MAX_IMAGE_BYTES, MAX_UPLOAD_BYTES } from "@/lib/job-images-shared";
 import { fmtDmy, todayLondon } from "@/lib/dates";
@@ -25,10 +25,12 @@ const ASSETS = "/equipment?tab=assets";
 export async function submitEquipmentCheck(_prev: CheckState, fd: FormData): Promise<CheckState> {
   const user = await requireUser();
 
-  const equipmentId = String(fd.get("equipment") ?? "");
-  if (!uuid(equipmentId)) return { error: "Choose the equipment you checked." };
-  const found = await db().query("SELECT 1 FROM equipment WHERE id = $1 AND active", [equipmentId]);
-  if (!found.rows[0]) return { error: "That equipment is not on the active list. Pick another." };
+  // One or more pieces of equipment can be checked in one go. Each gets its own check record with the same answers.
+  const equipmentIds = Array.from(new Set(fd.getAll("equipment").map(String)));
+  if (equipmentIds.length === 0 || !equipmentIds.every(uuid)) return { error: "Choose the equipment you checked." };
+  if (equipmentIds.length > MAX_CHECK_EQUIPMENT) return { error: `Choose up to ${MAX_CHECK_EQUIPMENT} pieces of equipment at a time.` };
+  const found = await db().query<{ n: number }>("SELECT count(*)::int AS n FROM equipment WHERE id = ANY($1::uuid[]) AND active", [equipmentIds]);
+  if (found.rows[0].n !== equipmentIds.length) return { error: "One of those is not on the active equipment list. Choose again." };
 
   const checklist = fd.get("checklist");
   if (!isChecklist(checklist)) return { error: "Choose Hand tools, Lawn mowers or Petrol equipment." };
@@ -69,25 +71,28 @@ export async function submitEquipmentCheck(_prev: CheckState, fd: FormData): Pro
   const client = await db().connect();
   try {
     await client.query("BEGIN");
-    const check = await client.query<{ id: string }>(
-      "INSERT INTO equipment_checks (equipment_id, checked_by, notes, checklist) VALUES ($1, $2, $3, $4) RETURNING id",
-      [equipmentId, user.id, notes, checklist]
-    );
-    for (const a of answers) {
-      await client.query("INSERT INTO equipment_check_items (check_id, item_key, result, note) VALUES ($1, $2, $3, $4)", [check.rows[0].id, a.key, a.result, a.note]);
-    }
-    for (const img of photos) {
-      const key = `${randomUUID()}.${img.contentType === "image/png" ? "png" : img.contentType === "image/webp" ? "webp" : "jpg"}`;
-      const thumbKey = `${randomUUID()}.jpg`;
-      await saveFile(key, img.buf);
-      saved.push(key);
-      await saveFile(thumbKey, img.thumb);
-      saved.push(thumbKey);
-      await client.query(
-        `INSERT INTO equipment_check_images (check_id, original_filename, content_type, size_bytes, width, height, storage_key, thumb_key)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
-        [check.rows[0].id, img.name, img.contentType, img.buf.length, img.width, img.height, key, thumbKey]
+    for (const equipmentId of equipmentIds) {
+      const check = await client.query<{ id: string }>(
+        "INSERT INTO equipment_checks (equipment_id, checked_by, notes, checklist) VALUES ($1, $2, $3, $4) RETURNING id",
+        [equipmentId, user.id, notes, checklist]
       );
+      for (const a of answers) {
+        await client.query("INSERT INTO equipment_check_items (check_id, item_key, result, note) VALUES ($1, $2, $3, $4)", [check.rows[0].id, a.key, a.result, a.note]);
+      }
+      // Every check keeps its own copy of the photos (each file has its own storage key).
+      for (const img of photos) {
+        const key = `${randomUUID()}.${img.contentType === "image/png" ? "png" : img.contentType === "image/webp" ? "webp" : "jpg"}`;
+        const thumbKey = `${randomUUID()}.jpg`;
+        await saveFile(key, img.buf);
+        saved.push(key);
+        await saveFile(thumbKey, img.thumb);
+        saved.push(thumbKey);
+        await client.query(
+          `INSERT INTO equipment_check_images (check_id, original_filename, content_type, size_bytes, width, height, storage_key, thumb_key)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
+          [check.rows[0].id, img.name, img.contentType, img.buf.length, img.width, img.height, key, thumbKey]
+        );
+      }
     }
     await client.query("COMMIT");
   } catch (err) {
@@ -99,7 +104,7 @@ export async function submitEquipmentCheck(_prev: CheckState, fd: FormData): Pro
   }
   revalidatePath("/equipment");
   revalidatePath("/");
-  redirect(`/equipment?done=checked&n=${Date.now()}`);
+  redirect(`/equipment?done=checked&count=${equipmentIds.length}&n=${Date.now()}`);
 }
 
 // Everything below manages the equipment list and is admin-only, checked on the server.

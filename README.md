@@ -129,3 +129,7 @@ switches have no blocker.
 ## Button styles
 
 Three shared button classes live in `src/app/globals.css`: `btn-primary` (main action: solid green with a darker green outline and soft shadow), `btn-outline` (other actions: white with a dark outline and soft shadow) and `btn-sm` (small actions in lists). Use these rather than writing new colours inline.
+
+### Checking several pieces of equipment at once
+
+The Complete a Check form has a drop-down of equipment where any number of items can be ticked (up to 25, with Select all / Clear). One check record is saved for each item with the same answers, notes and photos (each check keeps its own copy of the photo files). The drop-down shows just the name and brand.

@@ -44,6 +44,8 @@ export const isChecklist = (v: unknown): v is ChecklistKey => typeof v === "stri
 
 /** Photos that can be added to one check (next to the Notes box). Each is checked and limited on the server. */
 export const MAX_CHECK_PHOTOS = 5;
+/** Most pieces of equipment one submitted check can cover. */
+export const MAX_CHECK_EQUIPMENT = 25;
 /** Most pictures one item on the Equipment list can have. */
 export const MAX_EQUIPMENT_IMAGES = 10;
 /** Most manuals (PDFs) one item on the Equipment list can have. */

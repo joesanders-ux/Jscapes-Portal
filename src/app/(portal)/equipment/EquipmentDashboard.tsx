@@ -21,6 +21,9 @@ const label = (e: Item) => {
   return extra ? `${e.name} (${extra})` : e.name;
 };
 
+/** The check form's equipment list keeps only the essentials: the name and the brand. */
+const checkLabel = (e: Item) => (e.brand ? `${e.name} (${e.brand})` : e.name);
+
 export type PanelParams = { panel?: string; form?: string; item?: string; n?: string };
 
 /**
@@ -152,7 +155,7 @@ export async function EquipmentDashboard({ params, isAdmin }: { params: PanelPar
                 items.length === 0 ? (
                   <p className="text-sm text-ink-muted">There is no equipment to check yet.</p>
                 ) : (
-                  <CheckForm key={key} checklist={params.form} equipment={items.map((e) => ({ id: e.id, label: label(e) }))} defaultEquipment={item} />
+                  <CheckForm key={key} checklist={params.form} equipment={items.map((e) => ({ id: e.id, label: checkLabel(e) }))} defaultEquipment={item} />
                 )
               ) : null}
             </div>

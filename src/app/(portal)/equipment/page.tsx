@@ -8,7 +8,7 @@ import { MAX_PDF_BYTES, storageConfigured } from "@/lib/storage";
 import { EquipmentDashboard } from "./EquipmentDashboard";
 import { setEquipmentActive, updateEquipment, updateSpareParts } from "./actions";
 
-type Search = { edit?: string; panel?: string; form?: string; item?: string; q?: string; open?: string; n?: string; tab?: string; equipment?: string; category?: string; month?: string; issues?: string; error?: string; done?: string };
+type Search = { count?: string; edit?: string; panel?: string; form?: string; item?: string; q?: string; open?: string; n?: string; tab?: string; equipment?: string; category?: string; month?: string; issues?: string; error?: string; done?: string };
 
 const ERRORS: Record<string, string> = {
   name: "Enter a name for the equipment.",
@@ -30,6 +30,7 @@ const ERRORS: Record<string, string> = {
 };
 const DONE: Record<string, string> = {
   checked: "Equipment check submitted. Thank you.",
+  checkedmany: "Equipment check submitted for each piece of equipment you chose. Thank you.",
   added: "Equipment added. It now appears in the check form and the monthly reminders.",
   updated: "Equipment details saved.",
   archived: "Equipment archived. It is hidden from the check form and reminders, and its past checks are kept.",
@@ -64,7 +65,7 @@ export default async function EquipmentPage({ searchParams }: { searchParams: Se
   const isAdmin = user.role === "admin";
   const tab = TABS.some((t) => t.id === searchParams.tab) ? searchParams.tab! : "history";
   const error = searchParams.error ? ERRORS[searchParams.error] : undefined;
-  const done = searchParams.done ? DONE[searchParams.done] : undefined;
+  const done = searchParams.done === "checked" && Number(searchParams.count) > 1 ? DONE.checkedmany : searchParams.done ? DONE[searchParams.done] : undefined;
 
   return (
     <div className="flex flex-col gap-6">
