@@ -5,6 +5,7 @@ import { fmtDayNum, fmtShort, fmtWeekday, isYmd, todayLondon } from "@/lib/dates
 import { listTimesheetManage, loadTimesheet, totals } from "@/lib/timesheets";
 import { fmtHours, MAX_EDIT_DAYS, MAX_SPAN_DAYS, parsePeriod } from "@/lib/timesheets-shared";
 import { addTimesheetPerson, deleteTimesheetPerson, saveHours, setTimesheetPersonActive, setTimesheetStaffVisible } from "./actions";
+import { FormDialog } from "@/components/FormDialog";
 
 type Search = { view?: string; date?: string; from?: string; to?: string; error?: string; done?: string; who?: string; day?: string };
 
@@ -48,6 +49,7 @@ export default async function TimesheetsPage({ searchParams }: { searchParams: S
     personrestored: "Person added back to the timesheet.",
   };
   const done = searchParams.done ? DONE[searchParams.done] : undefined;
+  const managing = (searchParams.done ?? "").startsWith("person");
   // Sent with every small form so the admin comes back to the same period.
   const ctx = (
     <>
@@ -94,17 +96,19 @@ export default async function TimesheetsPage({ searchParams }: { searchParams: S
       )}
       {period.clamped && <p role="status" className="rounded border border-warn bg-white p-3 text-sm text-warn">That range was longer than {MAX_SPAN_DAYS} days, so it has been shortened.</p>}
 
+      {/* After adding or removing a person the pop-up stays open so several people can be dealt with; the message shows inside it. */}
       {error && <p role="alert" className="rounded border border-danger bg-white p-3 text-sm text-danger">{error}</p>}
-      {done && <p role="status" className="rounded border border-brand bg-brand-soft p-3 text-sm">{done}</p>}
+      {done && !managing && <p role="status" className="rounded border border-brand bg-brand-soft p-3 text-sm">{done}</p>}
 
       <div className="flex flex-wrap items-center gap-3">
         <a href={pdfHref} className={primary}>Export this period to PDF</a>
         <p className="text-sm text-ink-muted">Totals for {period.title}: <strong className="text-ink">{fmtHours(sum.grand)} hours</strong>.</p>
       </div>
 
-      <details className="rounded-lg border border-line bg-surface-raised p-4">
-        <summary className="cursor-pointer font-semibold">Add or remove people ({manage.filter((m) => m.onSheet).length} on the timesheet)</summary>
-        <p className="mt-2 text-sm text-ink-muted">
+      <div>
+      <FormDialog label={`Add or remove people (${manage.filter((m) => m.onSheet).length} on the timesheet)`} title="Add or remove people" defaultOpen={managing}>
+        {done && managing && <p role="status" className="mb-3 rounded border border-brand bg-brand-soft p-3 text-sm">{done}</p>}
+        <p className="text-sm text-ink-muted">
           Add someone who needs hours recording but has no portal login. They cannot sign in and do not appear anywhere else in the portal.
           Only administrators see them, here and in the PDF.
         </p>
@@ -157,7 +161,8 @@ export default async function TimesheetsPage({ searchParams }: { searchParams: S
             </li>
           ))}
         </ul>
-      </details>
+      </FormDialog>
+      </div>
 
       {sheet.people.length === 0 ? (
         <p className="text-ink-muted">There are no people to list.</p>

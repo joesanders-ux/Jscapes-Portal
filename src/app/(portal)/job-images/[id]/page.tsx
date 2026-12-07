@@ -5,6 +5,7 @@ import { requireUser } from "@/lib/auth";
 import { fmtLong, startOfWeek, todayLondon } from "@/lib/dates";
 import { folderLabel, fmtSize } from "@/lib/job-images-shared";
 import { deleteImage, updateImage } from "../actions";
+import { FormDialog } from "@/components/FormDialog";
 
 type Row = {
   id: string;
@@ -51,7 +52,7 @@ export default async function JobImagePage({ params, searchParams }: { params: {
       <Link href={`/job-images?week=${startOfWeek(img.job_date)}`} className="self-start text-sm text-brand-text underline">Back to Job Images</Link>
       <h1 className="text-2xl font-semibold">{folderLabel(img.job_ref)}</h1>
 
-      {error && <p role="alert" className="rounded border border-danger bg-white p-3 text-sm text-danger">{error}</p>}
+      {error && searchParams.error !== "date" && <p role="alert" className="rounded border border-danger bg-white p-3 text-sm text-danger">{error}</p>}
       {searchParams.done === "saved" && <p role="status" className="rounded border border-brand bg-brand-soft p-3 text-sm">Changes saved.</p>}
 
       {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -81,9 +82,10 @@ export default async function JobImagePage({ params, searchParams }: { params: {
 
       {canEdit && (
         <>
-          <details className="rounded-lg border border-line bg-surface-raised p-4" open={searchParams.error === "date"}>
-            <summary className="cursor-pointer font-semibold">Edit details</summary>
-            <form action={updateImage.bind(null, img.id)} className="mt-3 flex flex-col gap-3">
+          <div className="flex flex-wrap gap-3">
+          <FormDialog label="Edit details" title="Edit details" defaultOpen={searchParams.error === "date"}>
+            {error && searchParams.error === "date" && <p role="alert" className="mb-3 rounded border border-danger bg-white p-3 text-sm text-danger">{error}</p>}
+            <form action={updateImage.bind(null, img.id)} className="flex flex-col gap-3">
               <div className="grid gap-3 sm:grid-cols-2">
                 <label className="flex flex-col gap-1 text-sm font-medium">Job date
                   <input name="job_date" type="date" required defaultValue={img.job_date} max={today} className={input} />
@@ -100,15 +102,15 @@ export default async function JobImagePage({ params, searchParams }: { params: {
               </label>
               <button className="self-start btn-primary">Save changes</button>
             </form>
-          </details>
+          </FormDialog>
 
-          <details className="rounded-lg border border-line bg-surface-raised p-4">
-            <summary className="cursor-pointer font-semibold">Delete this image</summary>
-            <form action={deleteImage.bind(null, img.id)} className="mt-3 flex flex-col gap-3">
+          <FormDialog label="Delete this image" title="Delete this image" triggerClassName="btn-outline border-danger text-danger">
+            <form action={deleteImage.bind(null, img.id)} className="flex flex-col gap-3">
               <p className="text-sm">This permanently removes the image and its file. It cannot be undone.</p>
               <button className="self-start btn-outline border-danger text-sm text-danger">Delete image permanently</button>
             </form>
-          </details>
+          </FormDialog>
+          </div>
         </>
       )}
     </div>

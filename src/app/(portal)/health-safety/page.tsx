@@ -2,6 +2,7 @@ import { db } from "@/lib/db";
 import { requireUser } from "@/lib/auth";
 import { MAX_PDF_BYTES, storageConfigured } from "@/lib/storage";
 import { addDocument, addVersion, archiveDocument, restoreDocument } from "./actions";
+import { FormDialog } from "@/components/FormDialog";
 
 type Version = {
   id: string;
@@ -92,9 +93,9 @@ function DocCard({ d, canUpload, isAdmin }: { d: Doc; canUpload: boolean; isAdmi
       )}
 
       {canUpload && !archived && (
-        <details className="mt-3">
-          <summary className="cursor-pointer text-sm font-medium">Upload a new version</summary>
-          <form action={addVersion.bind(null, d.id)} className="mt-3 flex flex-col gap-3">
+        <div className="mt-3">
+        <FormDialog label="Upload a new version" title={`Upload a new version: ${d.title}`} triggerClassName="btn-sm">
+          <form action={addVersion.bind(null, d.id)} className="flex flex-col gap-3">
             <p className="text-sm text-ink-muted">The new file becomes the current version. The existing one is kept under previous versions.</p>
             <label className="flex flex-col gap-1 text-sm font-medium">PDF file
               <input name="file" type="file" accept="application/pdf,.pdf" required className={input} />
@@ -104,7 +105,8 @@ function DocCard({ d, canUpload, isAdmin }: { d: Doc; canUpload: boolean; isAdmi
             </label>
             <button className={primary}>Upload new version</button>
           </form>
-        </details>
+        </FormDialog>
+        </div>
       )}
 
       {isAdmin && (

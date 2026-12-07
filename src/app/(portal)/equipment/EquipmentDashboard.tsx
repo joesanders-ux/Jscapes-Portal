@@ -4,6 +4,7 @@ import { CATEGORIES, CHECKLISTS, isChecklist } from "@/lib/equipment-shared";
 import { equipmentFormsDue, openFaults } from "@/lib/equipment";
 import { toDate } from "@/lib/dates";
 import { AddEquipmentForm } from "./AddEquipmentForm";
+import { PanelDialog } from "@/components/FormDialog";
 import { CheckForm } from "./CheckForm";
 import { logSparePart, reportFault, resolveFault } from "./actions";
 
@@ -31,7 +32,7 @@ export type PanelParams = { panel?: string; form?: string; item?: string; n?: st
  * "Complete a Check", "Log spare part", "Log new equipment" or "Report faulty equipment".
  * Panels are opened by links (no JavaScript needed) and come back closed after a successful save.
  */
-export async function EquipmentDashboard({ params, isAdmin }: { params: PanelParams; isAdmin: boolean }) {
+export async function EquipmentDashboard({ params, isAdmin, error }: { params: PanelParams; isAdmin: boolean; error?: string }) {
   const [forms, faults, itemsRes] = await Promise.all([
     equipmentFormsDue(),
     openFaults(),
@@ -123,14 +124,8 @@ export async function EquipmentDashboard({ params, isAdmin }: { params: PanelPar
       )}
 
       {panel && (
-        <section id="panel" key={key} aria-labelledby="panel-title" className="scroll-mt-4 rounded-lg border border-brand bg-surface-raised p-4">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <h3 id="panel-title" className="text-lg font-semibold">
-              {panel === "check" ? "Complete a Check" : panel === "equipment" ? "Log new equipment" : panel === "fault" ? "Report faulty equipment" : "Log a spare part"}
-            </h3>
-            <Link href="/equipment" className="btn-sm">Close<span className="sr-only"> this panel</span></Link>
-          </div>
-
+        <PanelDialog key={panel} title={panel === "check" ? "Complete a Check" : panel === "equipment" ? "Log new equipment" : panel === "fault" ? "Report faulty equipment" : "Log a spare part"} closeHref="/equipment">
+          {error && <p role="alert" className="mb-3 rounded border border-danger bg-white p-3 text-sm text-danger">{error}</p>}
           {panel === "check" && (
             <div className="mt-3 flex flex-col gap-4">
               <p className="text-sm text-ink-muted">Which check are you doing?</p>
@@ -199,7 +194,7 @@ export async function EquipmentDashboard({ params, isAdmin }: { params: PanelPar
               <button className={primary}>Log spare part</button>
             </form>
           )}
-        </section>
+        </PanelDialog>
       )}
     </section>
   );

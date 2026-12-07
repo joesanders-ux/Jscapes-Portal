@@ -5,6 +5,7 @@ import { requireUser } from "@/lib/auth";
 import { CATEGORIES, CHECKLISTS, ITEMS, MAX_EQUIPMENT_IMAGES, MAX_EQUIPMENT_MANUALS, MAX_EQUIPMENT_UPLOAD_BYTES, RESULT_LABEL, isCategory, isItemKey, type CategoryKey, type Result } from "@/lib/equipment-shared";
 import { MAX_IMAGE_BYTES, MAX_UPLOAD_BYTES } from "@/lib/job-images-shared";
 import { MAX_PDF_BYTES, storageConfigured } from "@/lib/storage";
+import { FormDialog, PanelDialog } from "@/components/FormDialog";
 import { EquipmentDashboard } from "./EquipmentDashboard";
 import { setEquipmentActive, updateEquipment, updateSpareParts } from "./actions";
 
@@ -71,10 +72,11 @@ export default async function EquipmentPage({ searchParams }: { searchParams: Se
     <div className="flex flex-col gap-6">
       <h1 className="text-2xl font-semibold">Equipment Maintenance</h1>
 
-      {error && <p role="alert" className="rounded border border-danger bg-white p-3 text-sm text-danger">{error}</p>}
+      {/* While a pop-up form is open the error is shown inside it, so it is not hidden behind the dimmed page. */}
+      {error && !["check", "equipment", "fault", "spare"].includes(searchParams.panel ?? "") && <p role="alert" className="rounded border border-danger bg-white p-3 text-sm text-danger">{error}</p>}
       {done && <p role="status" className="rounded border border-brand bg-brand-soft p-3 text-sm">{done}</p>}
 
-      <EquipmentDashboard params={searchParams} isAdmin={isAdmin} />
+      <EquipmentDashboard params={searchParams} isAdmin={isAdmin} error={error} />
 
       <div className="flex flex-wrap items-end justify-between gap-x-4 gap-y-2 border-b border-line">
         <nav aria-label="Equipment maintenance sections" className="flex gap-2 overflow-x-auto">
@@ -323,15 +325,16 @@ async function AssetsTab({ isAdmin, openId, editId, q, nonce }: { isAdmin: boole
                         )}
                         {/* Anyone signed in can keep the spare parts up to date; it changes nothing else. */}
                         {(e.active || isAdmin) && (
-                          <details className="mt-1">
-                            <summary className="cursor-pointer text-brand-text underline">Edit spare parts<span className="sr-only"> for {e.name}</span></summary>
-                            <form action={updateSpareParts.bind(null, e.id)} className="mt-2 flex flex-col gap-2">
+                          <div className="mt-1">
+                            <FormDialog label={<>Edit spare parts<span className="sr-only"> for {e.name}</span></>} title={`Spare parts: ${e.name}`} triggerClassName="text-brand-text underline">
+                              <form action={updateSpareParts.bind(null, e.id)} className="flex flex-col gap-3">
                               <label className="flex flex-col gap-1 font-medium">Spare parts for {e.name}
                                 <textarea name="spare_parts" rows={3} maxLength={2000} defaultValue={e.spare_parts} className={field} />
                               </label>
                               <button className={`${primary} text-sm`}>Save spare parts</button>
                             </form>
-                          </details>
+                            </FormDialog>
+                          </div>
                         )}
                       </dd>
                       </>
@@ -374,12 +377,8 @@ async function AssetsTab({ isAdmin, openId, editId, q, nonce }: { isAdmin: boole
                     {isAdmin && (
                       <div className="mt-3 flex flex-col gap-3">
                         {editId === e.id && (
-                        <div className="rounded border border-line">
-                          <div className="flex items-center justify-between gap-3 px-3 py-2">
-                            <h4 className="text-sm font-semibold">Edit {e.name}</h4>
-                            <Link href={`/equipment?tab=assets&open=${e.id}${q ? `&q=${encodeURIComponent(q)}` : ""}#item-${e.id}`} className="btn-sm">Cancel</Link>
-                          </div>
-                          <form action={updateEquipment.bind(null, e.id)} className="flex flex-col gap-3 border-t border-line p-3">
+                        <PanelDialog title={`Edit ${e.name}`} closeHref={`/equipment?tab=assets&open=${e.id}${q ? `&q=${encodeURIComponent(q)}` : ""}#item-${e.id}`}>
+                          <form action={updateEquipment.bind(null, e.id)} className="flex flex-col gap-3">
                             <p className="text-sm text-ink-muted">Tick the parts you want to change. You can tick as many as you need, then save once. Anything left unticked stays as it is.</p>
                             <EditSection id={`${e.id}-${nonce}-s-details`} title="Name, brand and model / serial number">
                               <label className="flex flex-col gap-1 text-sm font-medium">Equipment name
@@ -440,7 +439,7 @@ async function AssetsTab({ isAdmin, openId, editId, q, nonce }: { isAdmin: boole
                             </EditSection>
                             <button className={primary}>Save changes</button>
                           </form>
-                        </div>
+                        </PanelDialog>
                         )}
                         <form action={setEquipmentActive.bind(null, e.id, !e.active)}>
                           <button className={small}>{e.active ? "Archive" : "Restore"}<span className="sr-only"> {e.name}</span></button>

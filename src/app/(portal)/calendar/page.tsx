@@ -5,6 +5,7 @@ import { createEvent, deleteEvent } from "@/app/actions";
 import { EventBadge } from "@/components/EventBadge";
 import { EVENT_META, EVENT_TYPES, fmtTime, type CalendarEvent } from "@/lib/events";
 import {
+import { FormDialog } from "@/components/FormDialog";
   addDays, addMonths, fmtDayNum, fmtLong, fmtMonth, fmtShort, fmtWeekday,
   isYmd, monthGridDays, startOfWeek, todayLondon,
 } from "@/lib/dates";
@@ -121,9 +122,9 @@ export default async function CalendarPage({ searchParams }: Props) {
       </section>
 
       {isAdmin && (
-        <details className="rounded-lg border border-line bg-surface-raised p-4">
-          <summary className="cursor-pointer font-semibold">Add an event</summary>
-          <form action={createEvent} className="mt-4 grid gap-3 sm:grid-cols-2">
+        <div>
+        <FormDialog label="Add an event" title="Add an event">
+          <form action={createEvent} className="grid gap-3 sm:grid-cols-2">
             <label className="flex flex-col gap-1 text-sm font-medium sm:col-span-2">Event name
               <input name="title" required maxLength={120} className="rounded border border-line px-3 py-2 font-normal" />
             </label>
@@ -146,7 +147,8 @@ export default async function CalendarPage({ searchParams }: Props) {
             </label>
             <button className="self-start btn-primary sm:col-span-2">Save event</button>
           </form>
-        </details>
+        </FormDialog>
+        </div>
       )}
     </div>
   );

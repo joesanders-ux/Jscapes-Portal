@@ -5,6 +5,7 @@ import { addDays, fmtShort, isYmd, startOfWeek, todayLondon } from "@/lib/dates"
 import { folderLabel, fmtSize, MAX_FILES_PER_UPLOAD, MAX_IMAGE_BYTES, MAX_UPLOAD_BYTES, MAX_ZIP_BYTES, MAX_ZIP_IMAGES } from "@/lib/job-images-shared";
 import { storageConfigured } from "@/lib/storage";
 import { uploadImages } from "./actions";
+import { FormDialog } from "@/components/FormDialog";
 
 type Img = {
   id: string;
@@ -43,6 +44,7 @@ export default async function JobImagesPage({ searchParams }: { searchParams: { 
   const q = (searchParams.q ?? "").trim().slice(0, 100);
   const week = startOfWeek(isYmd(searchParams.week) ? searchParams.week : today);
   const error = searchParams.error ? ERRORS[searchParams.error] : undefined;
+  const uploadOpen = Boolean(error && searchParams.error !== "missing");
   const n = Math.min(Number(searchParams.n) || 0, MAX_FILES_PER_UPLOAD);
   const done =
     searchParams.done === "uploaded" ? (n === 1 ? "Image uploaded." : n > 1 ? `${n} images uploaded.` : "Images uploaded.")
@@ -97,13 +99,14 @@ export default async function JobImagesPage({ searchParams }: { searchParams: { 
         Photos from jobs, grouped by the week of the job. Everyone can see and download them, and you can add your own.
       </p>
 
-      {error && <p role="alert" className="rounded border border-danger bg-white p-3 text-sm text-danger">{error}</p>}
+      {error && !uploadOpen && <p role="alert" className="rounded border border-danger bg-white p-3 text-sm text-danger">{error}</p>}
       {done && <p role="status" className="rounded border border-brand bg-brand-soft p-3 text-sm">{done}</p>}
 
-      <details className="rounded-lg border border-line bg-surface-raised p-4" open={Boolean(error && searchParams.error !== "missing")}>
-        <summary className="cursor-pointer font-semibold">Add images</summary>
+      <div>
+      <FormDialog label="Add images" title="Add images" defaultOpen={uploadOpen}>
+        {error && <p role="alert" className="mb-3 rounded border border-danger bg-white p-3 text-sm text-danger">{error}</p>}
         {canUpload ? (
-          <form action={uploadImages} className="mt-3 flex flex-col gap-3">
+          <form action={uploadImages} className="flex flex-col gap-3">
             <label className="flex flex-col gap-1 text-sm font-medium">Images (JPEG, PNG or WebP; up to {MAX_FILES_PER_UPLOAD} at a time, {MAX_IMAGE_BYTES / 1024 / 1024} MB each)
               <input name="files" type="file" accept="image/jpeg,image/png,image/webp" multiple required className={input} />
             </label>
@@ -125,9 +128,10 @@ export default async function JobImagesPage({ searchParams }: { searchParams: { 
             <button className="self-start btn-primary">Upload images</button>
           </form>
         ) : (
-          <p className="mt-2 text-sm text-danger">{ERRORS.storage}</p>
+          <p className="text-sm text-danger">{ERRORS.storage}</p>
         )}
-      </details>
+      </FormDialog>
+      </div>
 
       <div className="flex flex-col gap-3 rounded-lg border border-line bg-surface-raised p-4">
         {!q && (

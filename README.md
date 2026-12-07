@@ -133,3 +133,7 @@ Three shared button classes live in `src/app/globals.css`: `btn-primary` (main a
 ### Checking several pieces of equipment at once
 
 The Complete a Check form has a drop-down of equipment where any number of items can be ticked (up to 25, with Select all / Clear). One check record is saved for each item with the same answers, notes and photos (each check keeps its own copy of the photo files). The drop-down shows just the name and brand.
+
+## Pop-up forms
+
+Forms that open from a button (Complete a Check, Log new equipment, Report faulty equipment, Log spare part, the equipment edit pen and spare-part edit, Add an event, timesheet people, job image upload/edit/delete, Upload a new version) open as a pop-up in the middle of the screen with the page dimmed behind it, using `src/components/FormDialog.tsx` (`FormDialog` for button-opened forms, `PanelDialog` for ones the address asks for, such as `/equipment?panel=check`). It is the browser's modal `<dialog>`: Escape, the Close button or a click on the dimmed area closes it, and keyboard focus stays inside. Styles are `.app-dialog` in `globals.css`. Forms that are always on the page (for example Add document) are unchanged.
