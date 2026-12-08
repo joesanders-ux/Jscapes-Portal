@@ -113,41 +113,56 @@ export default async function PoliciesPage({ searchParams }: { searchParams: { e
   const active = rows.filter((d) => d.archived_at === null);
   const archived = rows.filter((d) => d.archived_at !== null);
   const canUpload = isAdmin && storageConfigured();
+  // A problem with the Add a document form opens that pop-up again with the message inside it.
+  const uploadOpen = Boolean(error) && ["title", "kind", "nofile", "toobig", "notpdf", "storage"].includes(searchParams.error ?? "");
 
   return (
     <div className="flex flex-col gap-6">
-      <h1 className="text-2xl font-semibold">Policies and Handbooks</h1>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h1 className="text-2xl font-semibold">Policies and Handbooks</h1>
+        {canUpload && (
+          <FormDialog
+            label={
+              <>
+                <svg aria-hidden="true" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M12 16V4" /><path d="m7 9 5-5 5 5" /><path d="M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3" /></svg>
+                <span className="sr-only">Upload a document</span>
+              </>
+            }
+            title="Add a document"
+            defaultOpen={uploadOpen}
+            triggerClassName="btn-primary h-11 w-11 p-0"
+          >
+            {error && uploadOpen && <p role="alert" className="mb-3 rounded border border-danger bg-white p-3 text-sm text-danger">{error}</p>}
+            <form action={addDocument} className="flex flex-col gap-3">
+              <label className="flex flex-col gap-1 text-sm font-medium">Title
+                <input name="title" required maxLength={150} className={input} />
+              </label>
+              <label className="flex flex-col gap-1 text-sm font-medium">Type
+                <select name="kind" defaultValue="policy" className={input}>
+                  {KINDS.map((k) => <option key={k.value} value={k.value}>{k.label}</option>)}
+                </select>
+              </label>
+              <label className="flex flex-col gap-1 text-sm font-medium">PDF file (up to {MAX_PDF_BYTES / 1024 / 1024} MB)
+                <input name="file" type="file" accept="application/pdf,.pdf" required className={input} />
+              </label>
+              <label className="flex flex-col gap-1 text-sm font-medium">Note for staff (optional)
+                <input name="note" maxLength={500} className={input} />
+              </label>
+              <button className={primary}>Upload document</button>
+            </form>
+          </FormDialog>
+        )}
+      </div>
       <p className="text-ink-muted">Read the current version of each policy and handbook here in the portal. Older versions are kept for reference.</p>
 
-      {error && <p role="alert" className="rounded border border-danger bg-white p-3 text-sm text-danger">{error}</p>}
+      {error && !uploadOpen && <p role="alert" className="rounded border border-danger bg-white p-3 text-sm text-danger">{error}</p>}
       {done && <p role="status" className="rounded border border-brand bg-brand-soft p-3 text-sm">{done}</p>}
       {isAdmin && !storageConfigured() && !error && (
         <p role="alert" className="rounded border border-danger bg-white p-3 text-sm text-danger">{ERRORS.storage}</p>
       )}
 
-      {canUpload && (
-        <form action={addDocument} className="flex flex-col gap-3 rounded-lg border border-line bg-surface-raised p-4">
-          <h2 className="font-semibold">Add a document</h2>
-          <label className="flex flex-col gap-1 text-sm font-medium">Title
-            <input name="title" required maxLength={150} className={input} />
-          </label>
-          <label className="flex flex-col gap-1 text-sm font-medium">Type
-            <select name="kind" defaultValue="policy" className={input}>
-              {KINDS.map((k) => <option key={k.value} value={k.value}>{k.label}</option>)}
-            </select>
-          </label>
-          <label className="flex flex-col gap-1 text-sm font-medium">PDF file (up to {MAX_PDF_BYTES / 1024 / 1024} MB)
-            <input name="file" type="file" accept="application/pdf,.pdf" required className={input} />
-          </label>
-          <label className="flex flex-col gap-1 text-sm font-medium">Note for staff (optional)
-            <input name="note" maxLength={500} className={input} />
-          </label>
-          <button className={primary}>Upload document</button>
-        </form>
-      )}
-
       {active.length === 0 ? (
-        <p className="text-ink-muted">No policies or handbooks have been added yet.{isAdmin ? " Add the first one above." : ""}</p>
+        <p className="text-ink-muted">No policies or handbooks have been added yet.{isAdmin ? " Use the upload icon at the top right to add the first one." : ""}</p>
       ) : (
         KINDS.map((k) => {
           const group = active.filter((d) => d.kind === k.value);
