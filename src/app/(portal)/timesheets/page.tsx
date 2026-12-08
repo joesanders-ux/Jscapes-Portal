@@ -3,9 +3,10 @@ import { notFound } from "next/navigation";
 import { requireUser } from "@/lib/auth";
 import { fmtDayNum, fmtShort, fmtWeekday, isYmd, todayLondon } from "@/lib/dates";
 import { listTimesheetManage, loadTimesheet, totals } from "@/lib/timesheets";
-import { fmtHours, MAX_EDIT_DAYS, MAX_SPAN_DAYS, parsePeriod } from "@/lib/timesheets-shared";
+import { fmtHours, gridRange, listDays, MAX_EDIT_DAYS, MAX_SPAN_DAYS, MONTH_PAD_DAYS, parsePeriod } from "@/lib/timesheets-shared";
 import { addTimesheetPerson, deleteTimesheetPerson, saveHours, setTimesheetPersonActive, setTimesheetStaffVisible } from "./actions";
 import { FormDialog } from "@/components/FormDialog";
+import { ScrollStart } from "@/components/ScrollStart";
 
 type Search = { view?: string; date?: string; from?: string; to?: string; error?: string; done?: string; who?: string; day?: string };
 
@@ -20,8 +21,15 @@ export default async function TimesheetsPage({ searchParams }: { searchParams: S
 
   const today = todayLondon();
   const period = parsePeriod(searchParams, today);
-  const [sheet, manage] = await Promise.all([loadTimesheet(period.from, period.to), listTimesheetManage()]);
+  // The grid can show more days than the period (the month view adds four weeks either side); totals use the period only.
+  const grid = gridRange(period.view, period.from, period.to);
+  const gridDays = period.view === "month" ? listDays(grid.from, grid.to) : period.days;
+  const padded = gridDays.length > period.days.length;
+  const [sheet, manage] = await Promise.all([loadTimesheet(grid.from, grid.to), listTimesheetManage()]);
   const sum = totals(sheet, period.days);
+  const gridSum = padded ? totals(sheet, gridDays) : sum;
+  const outside = (d: string) => d < period.from || d > period.to;
+  const monthShort = (d: string) => new Intl.DateTimeFormat("en-GB", { month: "short", timeZone: "UTC" }).format(new Date(`${d}T00:00:00Z`));
   const editable = period.days.length <= MAX_EDIT_DAYS;
   const pdfHref = `/timesheets/pdf?from=${period.from}&to=${period.to}`;
   const link = (q: string) => `/timesheets?${q}`;
@@ -173,18 +181,20 @@ export default async function TimesheetsPage({ searchParams }: { searchParams: S
           <input type="hidden" name="view" value={period.view} />
           <input type="hidden" name="anchor" value={period.anchor} />
           {/* `relative` keeps the screen-reader-only text inside this scroll area instead of widening the page */}
-          <div className="relative overflow-x-auto rounded-lg border border-line bg-surface-raised">
+          <ScrollStart key={`${period.view}-${period.from}`} className="relative overflow-x-auto rounded-lg border border-line bg-surface-raised">
             <table className="w-full border-collapse text-center text-xs">
               <caption className="sr-only">Hours worked, {period.title}</caption>
               <thead>
                 <tr className="bg-brand-soft">
-                  <th scope="col" className="sticky left-0 z-10 min-w-[9rem] border-b border-r border-line bg-brand-soft px-2 py-2 text-left text-sm">Person</th>
-                  {period.days.map((d) => (
-                    <th key={d} scope="col" className={`min-w-[4.5rem] border-b border-line px-1 py-2 font-semibold ${isWeekend(d) ? "bg-surface" : ""}`}>
+                  <th scope="col" data-scroll-sticky="" className="sticky left-0 z-10 min-w-[9rem] border-b border-r border-line bg-brand-soft px-2 py-2 text-left text-sm">Person</th>
+                  {gridDays.map((d) => (
+                    <th key={d} scope="col" {...(d === period.from ? { "data-scroll-start": "" } : {})} className={`min-w-[4.5rem] border-b border-line px-1 py-2 font-semibold ${outside(d) ? "bg-surface font-normal text-ink-muted" : isWeekend(d) ? "bg-surface" : ""} ${d === period.from && padded ? "border-l-2 border-l-brand" : ""}`}>
                       <div>{fmtWeekday(d)}</div><div>{fmtDayNum(d)}</div>
+                      {padded && (d === gridDays[0] || d.slice(8) === "01") && <div className="text-[0.7rem] font-semibold">{monthShort(d)}</div>}
+                      {outside(d) && <span className="sr-only"> ({monthShort(d)}, outside this month)</span>}
                     </th>
                   ))}
-                  <th scope="col" className="min-w-[4.5rem] border-b border-l border-line px-2 py-2 text-sm">Total</th>
+                  <th scope="col" className="min-w-[4.5rem] border-b border-l border-line px-2 py-2 text-sm">{padded ? "Month total" : "Total"}</th>
                 </tr>
               </thead>
               <tbody>
@@ -193,10 +203,10 @@ export default async function TimesheetsPage({ searchParams }: { searchParams: S
                     <th scope="row" className="sticky left-0 z-10 border-b border-r border-line bg-surface-raised px-2 py-2 text-left text-sm font-medium">
                       {p.name}{!p.account && noAccount}{p.status && <span className="block text-xs font-normal text-ink-muted">{p.status}</span>}
                     </th>
-                    {period.days.map((d) => {
+                    {gridDays.map((d) => {
                       const v = sheet.hours.get(`${p.id}|${d}`);
                       return (
-                        <td key={d} className={`border-b border-line p-1 ${isWeekend(d) ? "bg-surface" : ""}`}>
+                        <td key={d} className={`border-b border-line p-1 ${outside(d) || isWeekend(d) ? "bg-surface" : ""} ${d === period.from && padded ? "border-l-2 border-l-brand" : ""}`}>
                           <input
                             type="number"
                             inputMode="decimal"
@@ -216,12 +226,13 @@ export default async function TimesheetsPage({ searchParams }: { searchParams: S
                 ))}
                 <tr className="bg-surface">
                   <th scope="row" className="sticky left-0 z-10 border-r border-line bg-surface px-2 py-2 text-left text-sm font-medium">Day total</th>
-                  {period.days.map((d) => <td key={d} className="px-1 py-2 text-sm font-semibold">{sum.perDay.has(d) ? fmtHours(sum.perDay.get(d)!) : ""}</td>)}
+                  {gridDays.map((d) => <td key={d} className={`px-1 py-2 text-sm font-semibold ${outside(d) ? "text-ink-muted" : ""} ${d === period.from && padded ? "border-l-2 border-l-brand" : ""}`}>{gridSum.perDay.has(d) ? fmtHours(gridSum.perDay.get(d)!) : ""}</td>)}
                   <td className="border-l border-line px-2 py-2 text-sm font-bold">{fmtHours(sum.grand)}</td>
                 </tr>
               </tbody>
             </table>
-          </div>
+          </ScrollStart>
+          {padded && <p className="text-sm text-ink-muted">Scroll sideways to see the {MONTH_PAD_DAYS / 7} weeks before and after this month (shaded). Hours entered there are saved too, but the Month total and the PDF cover only {period.title}.</p>}
           <div className="flex flex-wrap items-center gap-3">
             <button className={primary}>Save hours</button>
             <p className="text-sm text-ink-muted">Leave a box empty for no entry. Use numbers such as 8 or 7.5. Totals and the PDF use saved hours, so save first.</p>

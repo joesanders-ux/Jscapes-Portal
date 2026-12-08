@@ -5,7 +5,7 @@ import { db } from "@/lib/db";
 import { requireAdmin } from "@/lib/auth";
 import { isYmd } from "@/lib/dates";
 import { listTimesheetPeople } from "@/lib/timesheets";
-import { listDays, MAX_EDIT_DAYS, parseHours } from "@/lib/timesheets-shared";
+import { gridRange, listDays, MAX_EDIT_DAYS, parseHours } from "@/lib/timesheets-shared";
 
 /**
  * Saves the hours grid. Admin only, checked on the server (staff cannot reach any timesheet code).
@@ -23,10 +23,13 @@ export async function saveHours(fd: FormData) {
     return `/timesheets?${base}&${q}`;
   };
   if (!isYmd(from) || !isYmd(to) || to < from) redirect("/timesheets");
-  const days = listDays(from, to);
-  if (days.length > MAX_EDIT_DAYS) redirect(back("error=toolong"));
+  // The period itself must be short enough to edit. In the month view the grid also shows the weeks either side of
+  // the month, and those days can be saved too (worked out here, not taken from the browser).
+  if (listDays(from, to).length > MAX_EDIT_DAYS) redirect(back("error=toolong"));
+  const grid = gridRange(view, from, to);
+  const days = listDays(grid.from, grid.to);
 
-  const people = await listTimesheetPeople(from, to);
+  const people = await listTimesheetPeople(grid.from, grid.to);
   // People with a staff account and people added to the timesheet only are stored in different columns.
   const mk = () => ({ ids: [] as string[], days: [] as string[], hours: [] as number[] });
   const save = { account: mk(), only: mk() };

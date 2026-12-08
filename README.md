@@ -159,3 +159,5 @@ Policies and Handbooks: the Add a document form now opens as a pop-up from an up
 The Settings link (admins only) no longer sits in the menu list: it is under the signed-in person's name at the bottom of the sidebar, and in the same place in the mobile menu.
 
 Buttons: all three styles (`btn-primary`, `btn-outline`, `btn-sm`) are now pill shaped with a softer shadow, a gentle lift on hover and a green-only primary (no dark outline). Square icon buttons such as the upload icon are circles. Outlines are still at least 3:1 against white. Change them in one place: the BUTTONS block in `src/app/globals.css`.
+
+Timesheets month view: the hours grid also shows the 4 weeks before and after the month (shaded, with the month name above the first day of each month). It opens scrolled to the first of the month, so earlier dates are a scroll to the left and later ones to the right. Hours entered in the shaded days are saved too (the server works out that range itself, `gridRange` in `src/lib/timesheets-shared.ts`). The "Month total" column and the PDF cover only the month. Week and custom views are unchanged.

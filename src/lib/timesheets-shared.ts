@@ -9,6 +9,9 @@ export const MAX_EDIT_DAYS = 42;
 /** The longest period that can be shown or exported. */
 export const MAX_SPAN_DAYS = 366;
 
+/** In the month view the grid also shows this many days either side of the month (4 weeks), so earlier and later dates can be scrolled to. */
+export const MONTH_PAD_DAYS = 28;
+
 export type View = "week" | "month" | "custom";
 
 export type Period = {
@@ -86,4 +89,12 @@ export function parseHours(raw: string): number | null {
   if (!/^\d{1,2}(\.\d{1,2})?$/.test(s)) return null;
   const n = Number(s);
   return n >= 0 && n <= 24 ? n : null;
+}
+
+/**
+ * The days the hours grid shows and saves. In the month view that is the month plus MONTH_PAD_DAYS either side;
+ * the totals and the PDF still cover only the month itself. Week and custom views show exactly their period.
+ */
+export function gridRange(view: View, from: string, to: string): { from: string; to: string } {
+  return view === "month" ? { from: addDays(from, -MONTH_PAD_DAYS), to: addDays(to, MONTH_PAD_DAYS) } : { from, to };
 }
