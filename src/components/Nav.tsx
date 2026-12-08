@@ -28,7 +28,7 @@ const LINKS = [
  */
 export function Nav({ user, unread, notifications }: { user: SessionUser; unread: number; notifications: MenuNotification[] }) {
   // Timesheets and Settings are for administrators only. Settings sits with the person's name at the bottom, not in the list.
-  const links = user.role === "admin" ? [...LINKS, { href: "/timesheets", label: "Timesheets" }] : LINKS;
+  const links = user.role === "admin" ? [...LINKS, { href: "/timesheets", label: "Timesheets" }, { href: "/manager", label: "Manager Dashboard" }] : LINKS;
   const settings = user.role === "admin" ? { href: "/settings/users", label: "Settings" } : undefined;
   const userLabel = `${user.name} (${user.role === "admin" ? "Admin" : "Staff"})`;
 
