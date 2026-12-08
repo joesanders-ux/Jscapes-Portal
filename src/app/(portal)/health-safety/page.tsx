@@ -2,7 +2,7 @@ import { db } from "@/lib/db";
 import Link from "next/link";
 import { requireUser } from "@/lib/auth";
 import { MAX_PDF_BYTES, storageConfigured } from "@/lib/storage";
-import { addCategory, addDocument, archiveDocument, removeCategory, restoreDocument, setDocumentCategory } from "./actions";
+import { addCategory, addDocument, archiveDocument, removeCategory, restoreDocument, updateDocument } from "./actions";
 import { FormDialog } from "@/components/FormDialog";
 
 type Version = {
@@ -25,6 +25,7 @@ type Doc = { id: string; title: string; category: string; archivedAt: Date | nul
 const ERRORS: Record<string, string> = {
   storage: "File storage is not set up yet, so nothing can be uploaded. Set FILES_DIR to a Railway Volume (see the README).",
   title: "Enter a title for the document.",
+  edittitle: "The document needs a name. Nothing was changed.",
   nofile: "Choose a PDF file to upload.",
   toobig: `That file is too large. The limit is ${MAX_PDF_BYTES / 1024 / 1024} MB.`,
   notpdf: "That file is not a PDF. Only PDF files can be uploaded.",
@@ -37,7 +38,7 @@ const DONE: Record<string, string> = {
   version: "New version uploaded. It is now the current version, and the old one is kept under previous versions.",
   archived: "Document archived. Staff can no longer see it. Nothing was deleted, and you can restore it under Archived documents.",
   restored: "Document restored. Staff can see it again.",
-  category: "Category changed.",
+  updated: "Document updated.",
   categoryadded: "Category added. It is ready to use.",
   categoryremoved: "Category removed.",
 };
@@ -118,10 +119,23 @@ function DocCard({ d, isAdmin, categories }: { d: Doc; isAdmin: boolean; categor
 
       {isAdmin && (
         <div className="mt-4 flex flex-wrap items-center gap-3 border-t border-line pt-3">
-          <FormDialog label="Change category" title={`Change category: ${d.title}`} triggerClassName="btn-sm">
-            <form action={setDocumentCategory.bind(null, d.id)} className="flex flex-col gap-3">
+          <FormDialog
+            label={
+              <>
+                <svg aria-hidden="true" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M12 20h9" /><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z" /></svg>
+                Edit<span className="sr-only"> document: {d.title}</span>
+              </>
+            }
+            title={`Edit document: ${d.title}`}
+            triggerClassName="btn-sm"
+          >
+            <form action={updateDocument.bind(null, d.id)} className="flex flex-col gap-3">
+              <label className="flex flex-col gap-1 text-sm font-medium">Document name
+                <input name="title" required maxLength={150} defaultValue={d.title} className={input} />
+              </label>
               <CategoryField categories={categories} defaultValue={d.category} />
-              <button className={primary}>Save category</button>
+              <p className="text-sm text-ink-muted">Only the name and category change. The PDF and its versions stay as they are.</p>
+              <button className={primary}>Save changes</button>
             </form>
           </FormDialog>
         </div>

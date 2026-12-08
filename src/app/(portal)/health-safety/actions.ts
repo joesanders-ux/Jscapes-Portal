@@ -140,15 +140,17 @@ export async function restoreDocument(documentId: string) {
   redirect(`${PAGE}?${res.rowCount ? "done=restored" : "error=missing"}`);
 }
 
-/** Admin: move a document to another category (or a new one). */
-export async function setDocumentCategory(documentId: string, formData: FormData) {
+/** Admin: change a document's name and/or category (an archived document too). Versions and files are not touched. */
+export async function updateDocument(documentId: string, formData: FormData) {
   await requireAdmin();
   if (!uuid(documentId)) redirect(`${PAGE}?error=missing`);
+  const title = String(formData.get("title") ?? "").trim().replace(/\s+/g, " ").slice(0, 150);
+  if (!title) redirect(`${PAGE}?error=edittitle`);
   const category = await categoryName(formData);
-  const r = await db().query("UPDATE health_safety_documents SET category = $2 WHERE id = $1", [documentId, category]);
+  const r = await db().query("UPDATE health_safety_documents SET title = $2, category = $3 WHERE id = $1", [documentId, title, category]);
   if (r.rowCount === 0) redirect(`${PAGE}?error=missing`);
   revalidatePath(PAGE);
-  redirect(`${PAGE}?done=category&cat=${encodeURIComponent(category)}`);
+  redirect(`${PAGE}?done=updated&cat=${encodeURIComponent(category)}`);
 }
 
 /** Admin: add a category so documents can be put in it. Adding one that exists already does nothing. */
