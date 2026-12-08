@@ -10,8 +10,8 @@ import { markAllNotificationsRead, markNotificationRead } from "@/app/(portal)/n
 import { clearEmployeeOfMonth, createPost, deletePost, setEmployeeOfMonth, togglePin } from "@/app/actions";
 import { EventBadge } from "@/components/EventBadge";
 import { FormDialog } from "@/components/FormDialog";
-import { fmtTime, type CalendarEvent } from "@/lib/events";
-import { addDays, fmtLong, fmtMonth, todayLondon } from "@/lib/dates";
+import { EVENT_META, EVENT_TYPES, fmtTime, type CalendarEvent } from "@/lib/events";
+import { addDays, fmtDayNum, fmtLong, fmtMonth, fmtWeekday, monthGridDays, todayLondon } from "@/lib/dates";
 
 type Post = { id: string; title: string; body: string; pinned: boolean; created_at: Date; author: string | null };
 
@@ -26,6 +26,7 @@ export default async function DashboardPage() {
   // The first word of their name, so "Sam Staff" is greeted as "Sam". Falls back to the whole name.
   const firstName = user.name.trim().split(/\s+/)[0] || user.name;
   const today = todayLondon();
+  const monthDays = monthGridDays(today);
   const [vanStatus, equipmentForms, reminder, pendingRequests, notifications, hiddenShifts, upcoming, eom, staffList] = await Promise.all([
     monthlyVanStatus(),
     equipmentFormsDue(),
@@ -33,11 +34,11 @@ export default async function DashboardPage() {
     isAdmin ? pendingChangeRequestCount() : Promise.resolve(0),
     unreadNotifications(user.id),
     isAdmin ? hiddenShiftSummary() : Promise.resolve({ count: 0, firstDay: null as string | null }),
-    // The next few events from today onwards (the calendar page has the full month and week views).
+    // Every event in the month grid shown in the Calendar box (this month, plus the edge days of the first and last weeks).
     db().query<CalendarEvent>(
       `SELECT id, title, type, event_date, start_time, meeting_url, notes FROM events
-        WHERE event_date >= $1 ORDER BY event_date, start_time NULLS FIRST, title LIMIT 6`,
-      [today]
+        WHERE event_date BETWEEN $1 AND $2 ORDER BY event_date, start_time NULLS FIRST, title`,
+      [monthDays[0], monthDays[monthDays.length - 1]]
     ),
     db().query<{ name: string; message: string }>(
       "SELECT name, message FROM employee_of_month WHERE month = date_trunc('month', now() AT TIME ZONE 'Europe/London')::date"
@@ -45,6 +46,9 @@ export default async function DashboardPage() {
     isAdmin ? db().query<{ id: string; name: string }>("SELECT id, name FROM users WHERE active ORDER BY lower(name)") : Promise.resolve({ rows: [] as { id: string; name: string }[] }),
   ]);
   const winner = eom.rows[0];
+  const eventsByDay = new Map<string, CalendarEvent[]>();
+  for (const e of upcoming.rows) eventsByDay.set(e.event_date, [...(eventsByDay.get(e.event_date) ?? []), e]);
+  const comingUp = upcoming.rows.filter((e) => e.event_date >= today && e.event_date.slice(0, 7) === today.slice(0, 7)).slice(0, 4);
 
   // To do items (they used to be banners across the top). Each is a line of text with one link, shown in the Notifications box.
   type Todo = { id: string; text: string; href: string; action: string };
@@ -124,23 +128,49 @@ export default async function DashboardPage() {
         <div className={box}>
           <div className={head}>
             <h2 className="text-lg font-semibold">Calendar</h2>
-            <Link href="/calendar" className="btn-sm">Open calendar</Link>
+            <span className="text-sm font-semibold text-ink-muted">{fmtMonth(today)}</span>
           </div>
-          {upcoming.rows.length === 0 ? (
-            <p className="text-ink-muted">No upcoming events.</p>
-          ) : (
-            <ul className={list}>
-              {upcoming.rows.map((e) => (
-                <li key={e.id} className="flex flex-col gap-1 border-t border-line pt-2 text-sm first:border-t-0 first:pt-0">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <EventBadge type={e.type} />
-                    <span className="font-medium">{e.title}</span>
+          <div role="group" aria-label={`Calendar for ${fmtMonth(today)}`} className="overflow-hidden rounded border border-line">
+            <div className="grid grid-cols-7 border-b border-line bg-brand-soft text-center text-xs font-semibold">
+              {monthDays.slice(0, 7).map((d) => <div key={d} className="py-1">{fmtWeekday(d)}</div>)}
+            </div>
+            <div className="grid grid-cols-7">
+              {monthDays.map((d) => {
+                const inMonth = d.slice(0, 7) === today.slice(0, 7);
+                const evs = eventsByDay.get(d) ?? [];
+                return (
+                  <div key={d} className={`min-h-11 border-b border-r border-line p-1 text-xs ${inMonth ? "" : "bg-surface text-ink-muted"} ${d === today ? "ring-2 ring-inset ring-brand" : ""}`}>
+                    <div className={d === today ? "font-bold" : "font-medium"}>{fmtDayNum(d)}{d === today && <span className="sr-only"> (today)</span>}</div>
+                    {inMonth && evs.length > 0 && (
+                      <div className="flex flex-wrap gap-x-0.5">
+                        {evs.map((e) => (
+                          <span key={e.id} className={`${EVENT_META[e.type].text} leading-none`} title={`${EVENT_META[e.type].label}: ${e.title}`}>
+                            <span aria-hidden="true">{EVENT_META[e.type].symbol}</span>
+                            <span className="sr-only">{EVENT_META[e.type].label}: {e.title}</span>
+                          </span>
+                        ))}
+                      </div>
+                    )}
                   </div>
-                  <p className="text-ink-muted">{e.event_date === today ? "Today" : e.event_date === addDays(today, 1) ? "Tomorrow" : fmtLong(e.event_date)} · {fmtTime(e.start_time)}</p>
+                );
+              })}
+            </div>
+          </div>
+          <ul className="flex flex-wrap gap-x-3 gap-y-1" aria-label="Event types">
+            {EVENT_TYPES.map((t) => <li key={t}><EventBadge type={t} /></li>)}
+          </ul>
+          {comingUp.length > 0 && (
+            <ul className="flex flex-col gap-1 text-sm">
+              {comingUp.map((e) => (
+                <li key={e.id}>
+                  <span aria-hidden="true" className={EVENT_META[e.type].text}>{EVENT_META[e.type].symbol}</span>{" "}
+                  <span className="font-medium">{e.title}</span>
+                  <span className="text-ink-muted"> · {e.event_date === today ? "Today" : e.event_date === addDays(today, 1) ? "Tomorrow" : fmtLong(e.event_date)} · {fmtTime(e.start_time)}</span>
                 </li>
               ))}
             </ul>
           )}
+          {isAdmin && <Link href="/calendar" className="btn-sm self-start">Add or manage events</Link>}
         </div>
 
         <div id="bulletin" className={`${box} scroll-mt-4`}>
