@@ -137,3 +137,7 @@ The Complete a Check form has a drop-down of equipment where any number of items
 ## Pop-up forms
 
 Forms that open from a button (Complete a Check, Log new equipment, Report faulty equipment, Log spare part, the equipment edit pen and spare-part edit, Add an event, timesheet people, job image upload/edit/delete, Upload a new version) open as a pop-up in the middle of the screen with the page dimmed behind it, using `src/components/FormDialog.tsx` (`FormDialog` for button-opened forms, `PanelDialog` for ones the address asks for, such as `/equipment?panel=check`). It is the browser's modal `<dialog>`: Escape, the Close button or a click on the dimmed area closes it, and keyboard focus stays inside. Styles are `.app-dialog` in `globals.css`. Forms that are always on the page (for example Add document) are unchanged.
+
+## Main dashboard boxes
+
+Under the reminder banners the main dashboard has four boxes in a 2 x 2 grid: **Employee of the Month** (migration 0023, table `employee_of_month`; admins choose or change the person and a short reason for the current calendar month, or remove it; everyone sees it), **Calendar** (the next six events from today, with the type label and symbol; links to the full calendar), **Team bulletin** (all posts, pinned first, scrolls inside the box; admins post, pin and delete here, and notification links to `/#bulletin` land on it) and **Notifications** (unread items with Mark as read / Mark all as read). The ServiceM8 placeholder tiles sit below.

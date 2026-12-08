@@ -69,3 +69,26 @@ export async function deleteEvent(id: string) {
   await db().query("DELETE FROM events WHERE id = $1", [id]);
   revalidatePath("/calendar");
 }
+
+/** Admin: choose (or change) the Employee of the Month for the current calendar month. Only an active account can be chosen. */
+export async function setEmployeeOfMonth(formData: FormData) {
+  const admin = await requireAdmin();
+  const id = String(formData.get("user") ?? "");
+  if (!uuid(id)) return;
+  const message = text(formData, "message", 300);
+  await db().query(
+    `INSERT INTO employee_of_month (month, user_id, name, message, set_by)
+     SELECT date_trunc('month', now() AT TIME ZONE 'Europe/London')::date, u.id, u.name, $2, $3 FROM users u WHERE u.id = $1 AND u.active
+     ON CONFLICT (month) DO UPDATE
+       SET user_id = EXCLUDED.user_id, name = EXCLUDED.name, message = EXCLUDED.message, set_by = EXCLUDED.set_by, set_at = now()`,
+    [id, message, admin.id]
+  );
+  revalidatePath("/");
+}
+
+/** Admin: take this month's Employee of the Month off the dashboard. */
+export async function clearEmployeeOfMonth() {
+  await requireAdmin();
+  await db().query("DELETE FROM employee_of_month WHERE month = date_trunc('month', now() AT TIME ZONE 'Europe/London')::date");
+  revalidatePath("/");
+}
