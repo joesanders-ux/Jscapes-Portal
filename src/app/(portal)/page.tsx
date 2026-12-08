@@ -46,6 +46,33 @@ export default async function DashboardPage() {
   ]);
   const winner = eom.rows[0];
 
+  // To do items (they used to be banners across the top). Each is a line of text with one link, shown in the Notifications box.
+  type Todo = { id: string; text: string; href: string; action: string };
+  const todos: Todo[] = [];
+  if (isAdmin && hiddenShifts.count > 0) {
+    todos.push({ id: "hidden-shifts", text: `${hiddenShifts.count} ${hiddenShifts.count === 1 ? "shift is" : "shifts are"} hidden from staff. Staff only see shifts after you publish them.`, href: `/shifts?tab=plan&date=${hiddenShifts.firstDay ?? ""}`, action: "Open the planner" });
+  }
+  if (reminder) {
+    todos.push({ id: "availability", text: `${reminder.overdue ? `Availability for ${reminder.monthLabel} is overdue.` : `Enter your availability for ${reminder.monthLabel}.`} ${reminder.submittedDays} of ${reminder.totalDays} days submitted.`, href: `/availability?tab=submit&month=${reminder.monthStart.slice(0, 7)}`, action: "Enter availability" });
+  }
+  if (isAdmin && pendingRequests > 0) {
+    todos.push({ id: "availability-requests", text: `${pendingRequests} availability change ${pendingRequests === 1 ? "request is" : "requests are"} waiting.`, href: "/availability?tab=requests", action: "Review requests" });
+  }
+  if (vanStatus.due.length > 0) {
+    todos.push({ id: "vans", text: `Monthly van checks due for ${vanStatus.monthLabel}: ${vanStatus.due.map((v) => v.registration).join(", ")} still ${vanStatus.due.length === 1 ? "needs" : "need"} a check.`, href: "/vans", action: "Go to Van Compliance" });
+  }
+  const formsToDo = equipmentForms.filter((f) => !f.doneThisMonth);
+  if (formsToDo.length > 0) {
+    const overdueForms = equipmentForms.filter((f) => f.overdue);
+    todos.push({
+      id: "equipment",
+      text: `Monthly equipment checks still to do: ${formsToDo.map((f) => CATEGORIES[f.form].label).join(", ")}.${overdueForms.length > 0 ? ` Overdue: ${overdueForms.map((f) => CATEGORIES[f.form].label).join(", ")}.` : ""}`,
+      href: "/equipment?panel=check#panel",
+      action: "Complete a check",
+    });
+  }
+  const attention = todos.length + notifications.length;
+
   const box = "flex min-h-64 flex-col gap-3 rounded-lg border border-line bg-surface-raised p-4";
   const head = "flex flex-wrap items-center justify-between gap-2";
   const list = "flex max-h-80 flex-col gap-3 overflow-y-auto";
@@ -56,55 +83,6 @@ export default async function DashboardPage() {
         <p className="text-sm font-semibold text-ink-muted">DASHBOARD</p>
         <h1 className="text-2xl font-semibold">Hello {firstName}</h1>
       </div>
-
-      {/* Admins: shifts saved but still hidden from staff. */}
-      {isAdmin && hiddenShifts.count > 0 && (
-        <section aria-labelledby="hidden-shifts" className="rounded-lg border border-warn bg-white p-4">
-          <h2 id="hidden-shifts" className="font-semibold text-warn">{hiddenShifts.count} {hiddenShifts.count === 1 ? "shift is" : "shifts are"} hidden from staff</h2>
-          <p className="mt-1 text-sm">Staff only see shifts after you publish them.</p>
-          <Link href={`/shifts?tab=plan&date=${hiddenShifts.firstDay ?? ""}`} className="mt-2 inline-block text-sm text-brand-text underline">Open the planner</Link>
-        </section>
-      )}
-
-      {/* Availability reminder for the following month (overdue once the 15th has passed). */}
-      {reminder && (
-        <section aria-labelledby="avail-due" className="rounded-lg border border-warn bg-white p-4">
-          <h2 id="avail-due" className="font-semibold text-warn">
-            {reminder.overdue ? `Availability for ${reminder.monthLabel} is overdue` : `Enter your availability for ${reminder.monthLabel}`}
-          </h2>
-          <p className="mt-1 text-sm">{reminder.submittedDays} of {reminder.totalDays} days submitted.</p>
-          <Link href={`/availability?tab=submit&month=${reminder.monthStart.slice(0, 7)}`} className="mt-2 inline-block text-sm text-brand-text underline">Enter availability</Link>
-        </section>
-      )}
-
-      {/* Admins: availability change requests waiting for a decision. */}
-      {isAdmin && pendingRequests > 0 && (
-        <section aria-labelledby="avail-requests" className="rounded-lg border border-warn bg-white p-4">
-          <h2 id="avail-requests" className="font-semibold text-warn">{pendingRequests} availability change {pendingRequests === 1 ? "request is" : "requests are"} waiting</h2>
-          <Link href="/availability?tab=requests" className="mt-2 inline-block text-sm text-brand-text underline">Review requests</Link>
-        </section>
-      )}
-
-      {/* Monthly van-check reminder: shown to everyone until every active van has a check this month. */}
-      {vanStatus.due.length > 0 && (
-        <section aria-labelledby="van-due" className="rounded-lg border border-warn bg-white p-4">
-          <h2 id="van-due" className="font-semibold text-warn">Monthly van checks due for {vanStatus.monthLabel}</h2>
-          <p className="mt-1 text-sm">{vanStatus.due.map((v) => v.registration).join(", ")} still {vanStatus.due.length === 1 ? "needs" : "need"} a check this month.</p>
-          <Link href="/vans" className="mt-2 inline-block text-sm text-brand-text underline">Go to Van Compliance</Link>
-        </section>
-      )}
-
-      {/* Monthly equipment-check reminder: the three checks (Hand tools, Lawn mowers, Petrol equipment) each need doing once a month. */}
-      {equipmentForms.some((f) => !f.doneThisMonth) && (
-        <section aria-labelledby="equipment-due" className="rounded-lg border border-warn bg-white p-4">
-          <h2 id="equipment-due" className="font-semibold text-warn">Monthly equipment checks still to do</h2>
-          <p className="mt-1 text-sm">
-            {equipmentForms.filter((f) => !f.doneThisMonth).map((f) => CATEGORIES[f.form].label).join(", ")} still {equipmentForms.filter((f) => !f.doneThisMonth).length === 1 ? "needs" : "need"} a check this month.
-            {equipmentForms.some((f) => f.overdue) && ` Overdue: ${equipmentForms.filter((f) => f.overdue).map((f) => CATEGORIES[f.form].label).join(", ")}.`}
-          </p>
-          <Link href="/equipment?panel=check#panel" className="mt-2 inline-block text-sm text-brand-text underline">Complete a check</Link>
-        </section>
-      )}
 
       {/* The four main boxes: Employee of the Month, Calendar, Team bulletin and Notifications. */}
       <section aria-label="Main boxes" className="grid items-stretch gap-4 md:grid-cols-2">
@@ -211,25 +189,45 @@ export default async function DashboardPage() {
           )}
         </div>
 
-        <div id="notices" className={`${box} ${notifications.length > 0 ? "border-brand bg-brand-soft" : ""}`}>
+        <div id="notices" className={`${box} ${attention > 0 ? "border-brand bg-brand-soft" : ""}`}>
           <div className={head}>
-            <h2 className="text-lg font-semibold">Notifications{notifications.length > 0 ? ` (${notifications.length})` : ""}</h2>
+            <h2 className="text-lg font-semibold">Notifications{attention > 0 ? ` (${attention})` : ""}</h2>
             {notifications.length > 1 && (
               <form action={markAllNotificationsRead}><button className="btn-sm">Mark all as read</button></form>
             )}
           </div>
-          {notifications.length === 0 ? (
-            <p className="text-ink-muted">No new notifications.</p>
+          {attention === 0 ? (
+            <p className="text-ink-muted">Nothing to do and no new notifications.</p>
           ) : (
-            <ul className={list}>
-              {notifications.map((n) => (
-                <li key={n.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-line pt-2 text-sm first:border-t-0 first:pt-0">
-                  <span>{n.message}</span>
-                  {n.link && <Link href={n.link} className="text-brand-text underline">View</Link>}
-                  <form action={markNotificationRead.bind(null, n.id)}><button className="btn-sm px-2 py-1 text-xs">Mark as read<span className="sr-only">: {n.message}</span></button></form>
-                </li>
-              ))}
-            </ul>
+            <div className="flex max-h-80 flex-col gap-4 overflow-y-auto">
+              {todos.length > 0 && (
+                <div>
+                  <h3 className="mb-2 text-sm font-semibold">To do ({todos.length})</h3>
+                  <ul className="flex flex-col gap-3">
+                    {todos.map((t) => (
+                      <li key={t.id} className="flex flex-col items-start gap-1 border-t border-line pt-2 text-sm first:border-t-0 first:pt-0">
+                        <span>{t.text}</span>
+                        <Link href={t.href} className="text-brand-text underline">{t.action}</Link>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+              {notifications.length > 0 && (
+                <div>
+                  <h3 className="mb-2 text-sm font-semibold">New ({notifications.length})</h3>
+                  <ul className="flex flex-col gap-3">
+                    {notifications.map((n) => (
+                      <li key={n.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-line pt-2 text-sm first:border-t-0 first:pt-0">
+                        <span>{n.message}</span>
+                        {n.link && <Link href={n.link} className="text-brand-text underline">View</Link>}
+                        <form action={markNotificationRead.bind(null, n.id)}><button className="btn-sm px-2 py-1 text-xs">Mark as read<span className="sr-only">: {n.message}</span></button></form>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+            </div>
           )}
         </div>
       </section>
