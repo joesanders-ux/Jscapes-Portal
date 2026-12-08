@@ -3,6 +3,7 @@ import { Logo } from "./Logo";
 import { MobileMenu } from "./MobileMenu";
 import { NotificationMenu, type MenuNotification } from "./NotificationMenu";
 import { SideNav } from "./SideNav";
+import { SettingsLink } from "./SettingsLink";
 import { signOut } from "@/app/signin/actions";
 import type { SessionUser } from "@/lib/auth";
 
@@ -26,8 +27,9 @@ const LINKS = [
  * The light-green focus ring keeps keyboard focus visible on the dark background.
  */
 export function Nav({ user, unread, notifications }: { user: SessionUser; unread: number; notifications: MenuNotification[] }) {
-  // Timesheets and Settings are for administrators only.
-  const links = user.role === "admin" ? [...LINKS, { href: "/timesheets", label: "Timesheets" }, { href: "/settings/users", label: "Settings" }] : LINKS;
+  // Timesheets and Settings are for administrators only. Settings sits with the person's name at the bottom, not in the list.
+  const links = user.role === "admin" ? [...LINKS, { href: "/timesheets", label: "Timesheets" }] : LINKS;
+  const settings = user.role === "admin" ? { href: "/settings/users", label: "Settings" } : undefined;
   const userLabel = `${user.name} (${user.role === "admin" ? "Admin" : "Staff"})`;
 
   return (
@@ -38,7 +40,7 @@ export function Nav({ user, unread, notifications }: { user: SessionUser; unread
           <Link href="/" aria-label="Dashboard"><Logo height={32} /></Link>
           <div className="flex items-center gap-1">
           <NotificationMenu unread={unread} notifications={notifications} />
-          <MobileMenu links={links} userLabel={userLabel}>
+          <MobileMenu links={links} userLabel={userLabel} footerLink={settings}>
             <form action={signOut}>
               <button className="w-full rounded border border-white/60 px-3 py-2.5 font-medium hover:bg-white/10">Sign out</button>
             </form>
@@ -57,6 +59,7 @@ export function Nav({ user, unread, notifications }: { user: SessionUser; unread
         <div className="border-t border-white/15 p-4">
           {/* A long name is cut short with an ellipsis rather than wrapping */}
           <p className="truncate text-sm opacity-80" title={userLabel}>{userLabel}</p>
+          {settings && <SettingsLink link={settings} />}
           <form action={signOut} className="mt-3">
             <button className="w-full whitespace-nowrap rounded border border-white/60 px-3 py-2 text-sm font-medium hover:bg-white/10">Sign out</button>
           </form>

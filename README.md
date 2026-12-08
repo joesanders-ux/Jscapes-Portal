@@ -155,3 +155,5 @@ Accidents and Reporting (`/accidents`, migration 0026, table `accident_reports`)
 Dashboard Calendar box: now shows the current month as a grid (today outlined, events marked with their type symbol and a text label for screen readers), the four event type labels, and up to four coming-up events this month. The "Open calendar" button is gone; administrators keep an "Add or manage events" link to `/calendar`.
 
 Policies and Handbooks: the Add a document form now opens as a pop-up from an upload icon button at the top right (admins, when file storage is set up), the same as Health and Safety. A problem with the form opens it again with the message inside.
+
+The Settings link (admins only) no longer sits in the menu list: it is under the signed-in person's name at the bottom of the sidebar, and in the same place in the mobile menu.

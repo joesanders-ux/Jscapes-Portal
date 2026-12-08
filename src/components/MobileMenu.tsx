@@ -4,13 +4,14 @@ import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 
 import { isActivePath, type NavLink } from "../lib/nav";
+import { SettingsLink } from "./SettingsLink";
 
 /**
  * Hamburger menu for small screens (hidden from the `lg` breakpoint up, where the sidebar shows).
  * The panel overlays the page under the header. It closes when you pick a link, press Escape,
  * or tap outside it. `children` is the sign-out form, rendered on the server.
  */
-export function MobileMenu({ links, userLabel, children }: { links: NavLink[]; userLabel: string; children: React.ReactNode }) {
+export function MobileMenu({ links, userLabel, footerLink, children }: { links: NavLink[]; userLabel: string; footerLink?: NavLink; children: React.ReactNode }) {
   const [open, setOpen] = useState(false);
   const pathname = usePathname();
   const wrapRef = useRef<HTMLDivElement>(null);
@@ -77,8 +78,9 @@ export function MobileMenu({ links, userLabel, children }: { links: NavLink[]; u
             </ul>
           </nav>
           <div className="mx-auto max-w-5xl border-t border-white/15 px-4 py-4">
-            <p className="mb-3 text-sm opacity-80">{userLabel}</p>
-            {children}
+            <p className="text-sm opacity-80">{userLabel}</p>
+            {footerLink && <SettingsLink link={footerLink} onNavigate={() => setOpen(false)} className="mb-1" />}
+            <div className="mt-3">{children}</div>
           </div>
         </div>
       )}
