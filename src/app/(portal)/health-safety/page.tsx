@@ -2,7 +2,7 @@ import { db } from "@/lib/db";
 import Link from "next/link";
 import { requireUser } from "@/lib/auth";
 import { MAX_PDF_BYTES, storageConfigured } from "@/lib/storage";
-import { addDocument, archiveDocument, restoreDocument, setDocumentCategory } from "./actions";
+import { addCategory, addDocument, archiveDocument, removeCategory, restoreDocument, setDocumentCategory } from "./actions";
 import { FormDialog } from "@/components/FormDialog";
 
 type Version = {
@@ -30,6 +30,7 @@ const ERRORS: Record<string, string> = {
   notpdf: "That file is not a PDF. Only PDF files can be uploaded.",
   missing: "That document no longer exists, or it was already changed.",
   archived: "That document is archived. Restore it before uploading a new version.",
+  categoryused: "That category still has documents in it. Move or archive-and-move them first.",
 };
 const DONE: Record<string, string> = {
   added: "Document uploaded. Staff can see it now.",
@@ -37,6 +38,8 @@ const DONE: Record<string, string> = {
   archived: "Document archived. Staff can no longer see it. Nothing was deleted, and you can restore it under Archived documents.",
   restored: "Document restored. Staff can see it again.",
   category: "Category changed.",
+  categoryadded: "Category added. It is ready to use.",
+  categoryremoved: "Category removed.",
 };
 
 const fmtDate = (d: Date) => new Intl.DateTimeFormat("en-GB", { dateStyle: "medium", timeZone: "Europe/London" }).format(d);
@@ -46,14 +49,21 @@ const input = "rounded border border-line bg-white px-3 py-2 font-normal";
 const primary = "self-start btn-primary";
 const small = "btn-sm";
 
-/** A category box with the existing categories offered as suggestions; typing a new name makes a new category. */
-function CategoryField({ id, categories, defaultValue = "" }: { id: string; categories: string[]; defaultValue?: string }) {
+/** Pick a category from the list, or type a new one (a typed name wins). */
+function CategoryField({ categories, defaultValue = "", pick = true }: { categories: string[]; defaultValue?: string; pick?: boolean }) {
   return (
-    <label className="flex flex-col gap-1 text-sm font-medium">Category
-      <input name="category" list={`hs-categories-${id}`} required maxLength={60} defaultValue={defaultValue} placeholder="For example Weeding or Properties" autoComplete="off" className={input} />
-      <datalist id={`hs-categories-${id}`}>{categories.map((c) => <option key={c} value={c} />)}</datalist>
-      <span className="text-xs font-normal text-ink-muted">Choose one that is already there, or type a new name.</span>
-    </label>
+    <div className="flex flex-col gap-3">
+      {pick && (
+        <label className="flex flex-col gap-1 text-sm font-medium">Category
+          <select name="category" defaultValue={defaultValue || categories[0]} className={`${input} h-10 py-0`}>
+            {categories.map((c) => <option key={c} value={c}>{c}</option>)}
+          </select>
+        </label>
+      )}
+      <label className="flex flex-col gap-1 text-sm font-medium">{pick ? "Or a new category" : "Category name"}
+        <input name="new_category" maxLength={60} required={!pick} placeholder="For example Weeding or Properties" autoComplete="off" className={input} />
+      </label>
+    </div>
   );
 }
 
@@ -110,7 +120,7 @@ function DocCard({ d, isAdmin, categories }: { d: Doc; isAdmin: boolean; categor
         <div className="mt-4 flex flex-wrap items-center gap-3 border-t border-line pt-3">
           <FormDialog label="Change category" title={`Change category: ${d.title}`} triggerClassName="btn-sm">
             <form action={setDocumentCategory.bind(null, d.id)} className="flex flex-col gap-3">
-              <CategoryField id={d.id} categories={categories} defaultValue={d.category} />
+              <CategoryField categories={categories} defaultValue={d.category} />
               <button className={primary}>Save category</button>
             </form>
           </FormDialog>
@@ -158,20 +168,24 @@ export default async function HealthSafetyPage({ searchParams }: { searchParams:
     else d.previous.push(v);
     docs.set(v.document_id, d);
   }
+  const listed = await db().query<{ name: string }>("SELECT name FROM health_safety_categories ORDER BY lower(name)");
   const all = [...docs.values()];
   const active = all.filter((d) => d.archivedAt === null);
   const archived = all.filter((d) => d.archivedAt !== null);
   const canUpload = isAdmin && storageConfigured();
-  // Categories (first spelling wins when only the case differs), A to Z. Archived documents count too, so a restored one has a home.
+  // Categories: the saved list plus any a document uses (first spelling wins when only the case differs), A to Z.
+  // Empty categories are only shown to admins, who can remove them.
   const byCategory = new Map<string, { name: string; docs: Doc[] }>();
+  for (const c of listed.rows) byCategory.set(c.name.toLowerCase(), { name: c.name, docs: [] });
   for (const d of active) {
     const k = d.category.toLowerCase();
     const g = byCategory.get(k) ?? { name: d.category, docs: [] };
     g.docs.push(d);
     byCategory.set(k, g);
   }
-  const groups = [...byCategory.values()].sort((a, b) => a.name.localeCompare(b.name, "en-GB"));
-  const categoryNames = [...new Set(all.map((d) => d.category))].sort((a, b) => a.localeCompare(b, "en-GB"));
+  const groups = [...byCategory.values()].filter((g) => isAdmin || g.docs.length > 0).sort((a, b) => a.name.localeCompare(b.name, "en-GB"));
+  const usedElsewhere = new Set(all.map((d) => d.category.toLowerCase()));
+  const categoryNames = [...new Map([...listed.rows.map((c) => c.name), ...all.map((d) => d.category)].map((n) => [n.toLowerCase(), n])).values()].sort((a, b) => a.localeCompare(b, "en-GB"));
   const openCat = (searchParams.cat ?? "").toLowerCase();
 
   return (
@@ -188,6 +202,12 @@ export default async function HealthSafetyPage({ searchParams }: { searchParams:
             >
               {showArchived ? "Hide" : "Show"} archived documents ({archived.length})
             </Link>
+            <FormDialog label="Add category" title="Add a category" triggerClassName="btn-outline min-h-11 px-4">
+              <form action={addCategory} className="flex flex-col gap-3">
+                <CategoryField categories={categoryNames} pick={false} />
+                <button className={primary}>Add category</button>
+              </form>
+            </FormDialog>
             {canUpload && (
               <FormDialog
                 label={
@@ -205,7 +225,7 @@ export default async function HealthSafetyPage({ searchParams }: { searchParams:
                   <label className="flex flex-col gap-1 text-sm font-medium">Title
                     <input name="title" required maxLength={150} className={input} />
                   </label>
-                  <CategoryField id="new" categories={categoryNames} />
+                  <CategoryField categories={categoryNames} />
                   <label className="flex flex-col gap-1 text-sm font-medium">PDF file (up to {MAX_PDF_BYTES / 1024 / 1024} MB)
                     <input name="file" type="file" accept="application/pdf,.pdf" required className={input} />
                   </label>
@@ -229,7 +249,7 @@ export default async function HealthSafetyPage({ searchParams }: { searchParams:
         <p role="alert" className="rounded border border-danger bg-white p-3 text-sm text-danger">{ERRORS.storage}</p>
       )}
 
-      {active.length === 0 ? (
+      {groups.length === 0 ? (
         <p className="text-ink-muted">No documents have been added yet.{isAdmin ? " Use the upload button at the top right to add the first one." : ""}</p>
       ) : (
         <div className="flex flex-col gap-3">
@@ -243,9 +263,19 @@ export default async function HealthSafetyPage({ searchParams }: { searchParams:
                 </span>
                 <span className="rounded-full border border-line bg-white px-2.5 py-0.5 text-sm font-medium text-ink-muted">{g.docs.length} {g.docs.length === 1 ? "document" : "documents"}</span>
               </summary>
-              <ul className="flex flex-col gap-4 border-t border-line p-4">
+              <div className="flex flex-col gap-4 border-t border-line p-4">
+              {g.docs.length === 0 && (
+                <div className="flex flex-wrap items-center gap-3">
+                  <p className="text-sm text-ink-muted">No documents in this category yet.</p>
+                  {!usedElsewhere.has(g.name.toLowerCase()) && (
+                    <form action={removeCategory.bind(null, g.name)}><button className="btn-sm">Remove category<span className="sr-only">: {g.name}</span></button></form>
+                  )}
+                </div>
+              )}
+              <ul className="flex flex-col gap-4">
                 {g.docs.map((d) => <DocCard key={d.id} d={d} isAdmin={isAdmin} categories={categoryNames} />)}
               </ul>
+              </div>
             </details>
           ))}
         </div>

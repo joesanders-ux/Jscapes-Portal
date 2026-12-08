@@ -20,10 +20,19 @@ async function readPdf(fd: FormData): Promise<{ buf: Buffer; name: string } | { 
   return { buf, name: file.name.slice(0, 200) || "document.pdf" };
 }
 
-/** A tidy category name. If a category already exists with the same letters in a different case, that spelling is reused. */
-async function categoryName(raw: unknown): Promise<string> {
-  const c = String(raw ?? "").trim().replace(/\s+/g, " ").slice(0, 60) || "General";
-  const r = await db().query<{ category: string }>("SELECT category FROM health_safety_documents WHERE lower(category) = lower($1) LIMIT 1", [c]);
+/**
+ * A tidy category name from the form: a name typed in "New category" wins over the one picked from the list.
+ * If a category with the same letters already exists in a different case, that spelling is reused.
+ */
+async function categoryName(fd: FormData): Promise<string> {
+  const typed = String(fd.get("new_category") ?? "").trim();
+  const raw = typed || String(fd.get("category") ?? "");
+  const c = raw.trim().replace(/\s+/g, " ").slice(0, 60) || "General";
+  const r = await db().query<{ category: string }>(
+    `SELECT name AS category FROM health_safety_categories WHERE lower(name) = lower($1)
+     UNION ALL SELECT category FROM health_safety_documents WHERE lower(category) = lower($1) LIMIT 1`,
+    [c]
+  );
   return r.rows[0]?.category ?? c;
 }
 
@@ -38,7 +47,7 @@ export async function addDocument(formData: FormData) {
   if (!title) redirect(`${PAGE}?error=title`);
   const pdf = await readPdf(formData);
   if ("error" in pdf) redirect(`${PAGE}?error=${pdf.error}`);
-  const category = await categoryName(formData.get("category"));
+  const category = await categoryName(formData);
 
   const key = `${randomUUID()}.pdf`;
   await saveFile(key, pdf.buf);
@@ -135,9 +144,30 @@ export async function restoreDocument(documentId: string) {
 export async function setDocumentCategory(documentId: string, formData: FormData) {
   await requireAdmin();
   if (!uuid(documentId)) redirect(`${PAGE}?error=missing`);
-  const category = await categoryName(formData.get("category"));
+  const category = await categoryName(formData);
   const r = await db().query("UPDATE health_safety_documents SET category = $2 WHERE id = $1", [documentId, category]);
   if (r.rowCount === 0) redirect(`${PAGE}?error=missing`);
   revalidatePath(PAGE);
   redirect(`${PAGE}?done=category&cat=${encodeURIComponent(category)}`);
+}
+
+/** Admin: add a category so documents can be put in it. Adding one that exists already does nothing. */
+export async function addCategory(formData: FormData) {
+  await requireAdmin();
+  const name = await categoryName(formData);
+  await db().query("INSERT INTO health_safety_categories (name) VALUES ($1) ON CONFLICT DO NOTHING", [name]);
+  revalidatePath(PAGE);
+  redirect(`${PAGE}?done=categoryadded&cat=${encodeURIComponent(name)}`);
+}
+
+/** Admin: remove a category, only while no document (archived ones included) is in it. */
+export async function removeCategory(name: string) {
+  await requireAdmin();
+  const r = await db().query(
+    `DELETE FROM health_safety_categories c WHERE lower(c.name) = lower($1)
+        AND NOT EXISTS (SELECT 1 FROM health_safety_documents d WHERE lower(d.category) = lower(c.name))`,
+    [name.slice(0, 60)]
+  );
+  revalidatePath(PAGE);
+  redirect(`${PAGE}?${r.rowCount === 0 ? "error=categoryused" : "done=categoryremoved"}`);
 }
