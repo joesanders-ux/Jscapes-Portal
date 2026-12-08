@@ -43,7 +43,7 @@ export default async function CalendarPage({ searchParams }: Props) {
 
   return (
     <div className="flex flex-col gap-6">
-      <h1 className="text-2xl font-semibold">Team calendar</h1>
+      <h1 className="text-2xl font-semibold">Accidents and Reporting</h1>
 
       <div className="flex flex-wrap items-center gap-2">
         <Link className={btn} href={href(view, prev)} aria-label="Previous period">Previous</Link>

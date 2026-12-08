@@ -9,7 +9,7 @@ import type { SessionUser } from "@/lib/auth";
 // Only sections that exist are linked. Add entries as sections are built.
 const LINKS = [
   { href: "/", label: "Dashboard" },
-  { href: "/calendar", label: "Team calendar" },
+  { href: "/calendar", label: "Accidents and Reporting" },
   { href: "/health-safety", label: "Health and Safety" },
   { href: "/vans", label: "Van Compliance" },
   { href: "/equipment", label: "Equipment Maintenance" },

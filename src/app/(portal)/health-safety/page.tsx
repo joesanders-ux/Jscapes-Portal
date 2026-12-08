@@ -1,4 +1,5 @@
 import { db } from "@/lib/db";
+import Link from "next/link";
 import { requireUser } from "@/lib/auth";
 import { MAX_PDF_BYTES, storageConfigured } from "@/lib/storage";
 import { addDocument, addVersion, archiveDocument, restoreDocument } from "./actions";
@@ -121,11 +122,14 @@ function DocCard({ d, canUpload, isAdmin }: { d: Doc; canUpload: boolean; isAdmi
   );
 }
 
-export default async function HealthSafetyPage({ searchParams }: { searchParams: { error?: string; done?: string } }) {
+export default async function HealthSafetyPage({ searchParams }: { searchParams: { error?: string; done?: string; archived?: string } }) {
   const user = await requireUser();
   const isAdmin = user.role === "admin";
   const error = searchParams.error ? ERRORS[searchParams.error] : undefined;
   const done = searchParams.done ? DONE[searchParams.done] : undefined;
+  // Errors from the upload form show inside its pop-up, which opens again so the person can correct it.
+  const uploadOpen = Boolean(error) && ["title", "nofile", "toobig", "notpdf", "storage"].includes(searchParams.error ?? "");
+  const showArchived = isAdmin && searchParams.archived === "1";
 
   // Staff never receive archived documents; the filter is in the query, not just the page.
   const { rows } = await db().query<Version>(
@@ -154,49 +158,78 @@ export default async function HealthSafetyPage({ searchParams }: { searchParams:
 
   return (
     <div className="flex flex-col gap-6">
-      <h1 className="text-2xl font-semibold">Health and Safety</h1>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h1 className="text-2xl font-semibold">Health and Safety</h1>
+        {isAdmin && (
+          <div className="flex items-center gap-2">
+            {/* Always on show for admins, even when nothing is archived yet. */}
+            <Link
+              href={showArchived ? "/health-safety" : "/health-safety?archived=1"}
+              aria-expanded={showArchived}
+              className="btn-outline min-h-11 px-4"
+            >
+              {showArchived ? "Hide" : "Show"} archived documents ({archived.length})
+            </Link>
+            {canUpload && (
+              <FormDialog
+                label={
+                  <>
+                    <svg aria-hidden="true" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M12 16V4" /><path d="m7 9 5-5 5 5" /><path d="M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3" /></svg>
+                    <span className="sr-only">Upload a document</span>
+                  </>
+                }
+                title="Add a document"
+                defaultOpen={uploadOpen}
+                triggerClassName="btn-primary h-11 w-11 p-0"
+              >
+                {error && uploadOpen && <p role="alert" className="mb-3 rounded border border-danger bg-white p-3 text-sm text-danger">{error}</p>}
+                <form action={addDocument} className="flex flex-col gap-3">
+                  <label className="flex flex-col gap-1 text-sm font-medium">Title
+                    <input name="title" required maxLength={150} className={input} />
+                  </label>
+                  <label className="flex flex-col gap-1 text-sm font-medium">PDF file (up to {MAX_PDF_BYTES / 1024 / 1024} MB)
+                    <input name="file" type="file" accept="application/pdf,.pdf" required className={input} />
+                  </label>
+                  <label className="flex flex-col gap-1 text-sm font-medium">Note for staff (optional)
+                    <input name="note" maxLength={500} className={input} />
+                  </label>
+                  <button className={primary}>Upload document</button>
+                </form>
+              </FormDialog>
+            )}
+          </div>
+        )}
+      </div>
       <p className="text-ink-muted">
         Read the current version of each document. Older versions are kept for reference.
       </p>
 
-      {error && <p role="alert" className="rounded border border-danger bg-white p-3 text-sm text-danger">{error}</p>}
+      {error && !uploadOpen && <p role="alert" className="rounded border border-danger bg-white p-3 text-sm text-danger">{error}</p>}
       {done && <p role="status" className="rounded border border-brand bg-brand-soft p-3 text-sm">{done}</p>}
       {isAdmin && !storageConfigured() && !error && (
         <p role="alert" className="rounded border border-danger bg-white p-3 text-sm text-danger">{ERRORS.storage}</p>
       )}
 
-      {canUpload && (
-        <form action={addDocument} className="flex flex-col gap-3 rounded-lg border border-line bg-surface-raised p-4">
-          <h2 className="font-semibold">Add a document</h2>
-          <label className="flex flex-col gap-1 text-sm font-medium">Title
-            <input name="title" required maxLength={150} className={input} />
-          </label>
-          <label className="flex flex-col gap-1 text-sm font-medium">PDF file (up to {MAX_PDF_BYTES / 1024 / 1024} MB)
-            <input name="file" type="file" accept="application/pdf,.pdf" required className={input} />
-          </label>
-          <label className="flex flex-col gap-1 text-sm font-medium">Note for staff (optional)
-            <input name="note" maxLength={500} className={input} />
-          </label>
-          <button className={primary}>Upload document</button>
-        </form>
-      )}
-
       {active.length === 0 ? (
-        <p className="text-ink-muted">No documents have been added yet.{isAdmin ? " Add the first one above." : ""}</p>
+        <p className="text-ink-muted">No documents have been added yet.{isAdmin ? " Use the upload button at the top right to add the first one." : ""}</p>
       ) : (
         <ul className="flex flex-col gap-4">
           {active.map((d) => <DocCard key={d.id} d={d} canUpload={canUpload} isAdmin={isAdmin} />)}
         </ul>
       )}
 
-      {isAdmin && archived.length > 0 && (
-        <details className="rounded-lg border border-line bg-surface-raised p-4">
-          <summary className="cursor-pointer font-semibold">Archived documents ({archived.length})</summary>
-          <p className="mt-2 text-sm text-ink-muted">Only admins can see these. Staff cannot open them, even with an old link.</p>
-          <ul className="mt-3 flex flex-col gap-4">
-            {archived.map((d) => <DocCard key={d.id} d={d} canUpload={canUpload} isAdmin={isAdmin} />)}
-          </ul>
-        </details>
+      {showArchived && (
+        <section aria-labelledby="archived-docs" className="flex flex-col gap-3 rounded-lg border border-line bg-surface-raised p-4">
+          <h2 id="archived-docs" className="font-semibold">Archived documents ({archived.length})</h2>
+          <p className="text-sm text-ink-muted">Only admins can see these. Staff cannot open them, even with an old link.</p>
+          {archived.length === 0 ? (
+            <p className="text-ink-muted">No documents have been archived.</p>
+          ) : (
+            <ul className="flex flex-col gap-4">
+              {archived.map((d) => <DocCard key={d.id} d={d} canUpload={canUpload} isAdmin={isAdmin} />)}
+            </ul>
+          )}
+        </section>
       )}
     </div>
   );

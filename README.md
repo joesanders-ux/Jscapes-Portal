@@ -141,3 +141,7 @@ Forms that open from a button (Complete a Check, Log new equipment, Report fault
 ## Main dashboard boxes
 
 Under the reminder banners the main dashboard has four boxes in a 2 x 2 grid: **Employee of the Month** (migration 0023, table `employee_of_month`; admins choose or change the person and a short reason for the current calendar month, or remove it; everyone sees it), **Calendar** (the next six events from today, with the type label and symbol; links to the full calendar), **Team bulletin** (all posts, pinned first, scrolls inside the box; admins post, pin and delete here, and notification links to `/#bulletin` land on it) and **Notifications** (a "To do" list - hidden shifts and availability change requests for admins, your availability reminder, monthly van checks and the three monthly equipment checks, each with one link - then the unread notifications with Mark as read / Mark all as read). The to do items used to be banners across the top of the dashboard. The ServiceM8 placeholder tiles sit below.
+
+## Navigation and Health and Safety layout
+
+The menu item and page title formerly called "Team calendar" (`/calendar`) are now **Accidents and Reporting**; the page itself is unchanged (the dashboard's Calendar box still links to it). On Health and Safety, admins have an upload icon button at the top right that opens the Add a document form as a pop-up, and a "Show/Hide archived documents (n)" button that is always on display (`?archived=1`).
