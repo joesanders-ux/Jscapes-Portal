@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import Link from "next/link";
 import { db } from "@/lib/db";
 import { CATEGORIES, CHECKLISTS, isChecklist } from "@/lib/equipment-shared";
@@ -32,7 +33,7 @@ export type PanelParams = { panel?: string; form?: string; item?: string; n?: st
  * "Complete a Check", "Log spare part", "Log new equipment" or "Report faulty equipment".
  * Panels are opened by links (no JavaScript needed) and come back closed after a successful save.
  */
-export async function EquipmentDashboard({ params, isAdmin, error }: { params: PanelParams; isAdmin: boolean; error?: string }) {
+export async function EquipmentDashboard({ params, isAdmin, error, children }: { params: PanelParams; isAdmin: boolean; error?: string; children?: ReactNode }) {
   const [forms, faults, itemsRes] = await Promise.all([
     equipmentFormsDue(),
     openFaults(),
@@ -50,35 +51,37 @@ export async function EquipmentDashboard({ params, isAdmin, error }: { params: P
   const key = `${params.panel ?? ""}-${params.form ?? ""}-${params.item ?? ""}-${params.n ?? ""}`;
   const tile = "flex flex-col gap-1 rounded-lg border bg-surface-raised p-4";
   const big = "text-3xl font-semibold leading-tight";
-  const actionBtn = "btn-outline px-5 py-2.5";
 
   return (
     <section aria-labelledby="eq-dash" className="flex flex-col gap-4">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <h2 id="eq-dash" className="text-xl font-semibold">Dashboard</h2>
-        <div className="flex flex-wrap items-center gap-3">
-          <Link href="/equipment?panel=check#panel" className="btn-primary px-5 py-2.5">Complete a Check</Link>
-          {/* "Log spare part": pick any piece of equipment from the drop-down. Rebuilt on every page change so it closes. */}
-          <details key={key} className="group relative">
-            <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 btn-outline px-5 py-2.5 [&::-webkit-details-marker]:hidden">
-              Log spare part <span aria-hidden="true" className="inline-block transition-transform group-open:rotate-180">▾</span>
-            </summary>
-            <div className="absolute left-0 z-30 mt-1 max-h-72 w-72 max-w-[calc(100vw-2rem)] sm:left-auto sm:right-0 overflow-y-auto rounded border border-line bg-white p-1 shadow-lg">
-              {items.length === 0 ? (
-                <p className="p-3 text-sm text-ink-muted">No equipment has been added yet.</p>
-              ) : (
-                <ul>
-                  {items.map((e) => (
-                    <li key={e.id}>
-                      <Link href={`/equipment?panel=spare&item=${e.id}#panel`} className="block rounded px-3 py-2 text-sm hover:bg-brand-soft">{label(e)}</Link>
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </div>
-          </details>
+      <h2 id="eq-dash" className="sr-only">Dashboard</h2>
+
+      {/* The four actions, side by side under the divider (two by two on a phone). */}
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <Link href="/equipment?panel=check#panel" className="btn-primary min-h-11 w-full px-5 py-2.5 text-center">Complete a Check</Link>
+        <Link href="/equipment?panel=equipment#panel" className="btn-outline min-h-11 w-full px-5 py-2.5 text-center">Log new equipment</Link>
+        <Link href="/equipment?panel=fault#panel" className="btn-outline min-h-11 w-full px-5 py-2.5 text-center">Report faulty equipment</Link>
+      <details key={key} className="group relative">
+        <summary className="flex min-h-11 w-full cursor-pointer list-none items-center justify-center gap-2 btn-outline px-5 py-2.5 [&::-webkit-details-marker]:hidden">
+          Log spare part <span aria-hidden="true" className="inline-block transition-transform group-open:rotate-180">▾</span>
+        </summary>
+        <div className="absolute right-0 z-30 mt-1 max-h-72 w-72 max-w-[calc(100vw-2rem)] overflow-y-auto rounded border border-line bg-white p-1 shadow-lg">
+          {items.length === 0 ? (
+            <p className="p-3 text-sm text-ink-muted">No equipment has been added yet.</p>
+          ) : (
+            <ul>
+              {items.map((e) => (
+                <li key={e.id}>
+                  <Link href={`/equipment?panel=spare&item=${e.id}#panel`} className="block rounded px-3 py-2 text-sm hover:bg-brand-soft">{label(e)}</Link>
+                </li>
+              ))}
+            </ul>
+          )}
         </div>
+      </details>
       </div>
+
+      {children}
 
       <div className="grid gap-4 sm:grid-cols-2">
         <div className={`${tile} border-line`}>
@@ -94,11 +97,6 @@ export async function EquipmentDashboard({ params, isAdmin, error }: { params: P
           <p className="text-sm">{overdue.length > 0 ? `Overdue: ${formNames(overdue)}` : "All checks are up to date"}</p>
         </div>
 
-      </div>
-
-      <div className="flex flex-wrap gap-3">
-        <Link href="/equipment?panel=equipment#panel" className={actionBtn}>Log new equipment</Link>
-        <Link href="/equipment?panel=fault#panel" className={actionBtn}>Report faulty equipment</Link>
       </div>
 
       {faults.length > 0 && (

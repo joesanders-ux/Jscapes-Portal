@@ -72,11 +72,13 @@ export default async function EquipmentPage({ searchParams }: { searchParams: Se
     <div className="flex flex-col gap-6">
       <h1 className="text-2xl font-semibold">Equipment Maintenance</h1>
 
-      {/* While a pop-up form is open the error is shown inside it, so it is not hidden behind the dimmed page. */}
-      {error && !["check", "equipment", "fault", "spare"].includes(searchParams.panel ?? "") && <p role="alert" className="rounded border border-danger bg-white p-3 text-sm text-danger">{error}</p>}
-      {done && <p role="status" className="rounded border border-brand bg-brand-soft p-3 text-sm">{done}</p>}
+      <hr className="border-line" />
 
-      <EquipmentDashboard params={searchParams} isAdmin={isAdmin} error={error} />
+      <EquipmentDashboard params={searchParams} isAdmin={isAdmin} error={error}>
+        {/* While a pop-up form is open the error is shown inside it, so it is not hidden behind the dimmed page. */}
+        {error && !["check", "equipment", "fault", "spare"].includes(searchParams.panel ?? "") && <p role="alert" className="rounded border border-danger bg-white p-3 text-sm text-danger">{error}</p>}
+        {done && <p role="status" className="rounded border border-brand bg-brand-soft p-3 text-sm">{done}</p>}
+      </EquipmentDashboard>
 
       <div className="flex flex-wrap items-end justify-between gap-x-4 gap-y-2 border-b border-line">
         <nav aria-label="Equipment maintenance sections" className="flex gap-2 overflow-x-auto">
