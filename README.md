@@ -157,3 +157,5 @@ Dashboard Calendar box: now shows the current month as a grid (today outlined, e
 Policies and Handbooks: the Add a document form now opens as a pop-up from an upload icon button at the top right (admins, when file storage is set up), the same as Health and Safety. A problem with the form opens it again with the message inside.
 
 The Settings link (admins only) no longer sits in the menu list: it is under the signed-in person's name at the bottom of the sidebar, and in the same place in the mobile menu.
+
+Buttons: all three styles (`btn-primary`, `btn-outline`, `btn-sm`) are now pill shaped with a softer shadow, a gentle lift on hover and a green-only primary (no dark outline). Square icon buttons such as the upload icon are circles. Outlines are still at least 3:1 against white. Change them in one place: the BUTTONS block in `src/app/globals.css`.
