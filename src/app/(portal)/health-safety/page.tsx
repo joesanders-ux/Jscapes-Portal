@@ -2,13 +2,14 @@ import { db } from "@/lib/db";
 import Link from "next/link";
 import { requireUser } from "@/lib/auth";
 import { MAX_PDF_BYTES, storageConfigured } from "@/lib/storage";
-import { addDocument, addVersion, archiveDocument, restoreDocument } from "./actions";
+import { addDocument, archiveDocument, restoreDocument, setDocumentCategory } from "./actions";
 import { FormDialog } from "@/components/FormDialog";
 
 type Version = {
   id: string;
   document_id: string;
   title: string;
+  category: string;
   archived_at: Date | null;
   version_number: number;
   is_current: boolean;
@@ -19,7 +20,7 @@ type Version = {
   uploaded_by_name: string | null;
 };
 
-type Doc = { id: string; title: string; archivedAt: Date | null; current?: Version; previous: Version[] };
+type Doc = { id: string; title: string; category: string; archivedAt: Date | null; current?: Version; previous: Version[] };
 
 const ERRORS: Record<string, string> = {
   storage: "File storage is not set up yet, so nothing can be uploaded. Set FILES_DIR to a Railway Volume (see the README).",
@@ -35,6 +36,7 @@ const DONE: Record<string, string> = {
   version: "New version uploaded. It is now the current version, and the old one is kept under previous versions.",
   archived: "Document archived. Staff can no longer see it. Nothing was deleted, and you can restore it under Archived documents.",
   restored: "Document restored. Staff can see it again.",
+  category: "Category changed.",
 };
 
 const fmtDate = (d: Date) => new Intl.DateTimeFormat("en-GB", { dateStyle: "medium", timeZone: "Europe/London" }).format(d);
@@ -44,12 +46,23 @@ const input = "rounded border border-line bg-white px-3 py-2 font-normal";
 const primary = "self-start btn-primary";
 const small = "btn-sm";
 
-function DocCard({ d, canUpload, isAdmin }: { d: Doc; canUpload: boolean; isAdmin: boolean }) {
+/** A category box with the existing categories offered as suggestions; typing a new name makes a new category. */
+function CategoryField({ id, categories, defaultValue = "" }: { id: string; categories: string[]; defaultValue?: string }) {
+  return (
+    <label className="flex flex-col gap-1 text-sm font-medium">Category
+      <input name="category" list={`hs-categories-${id}`} required maxLength={60} defaultValue={defaultValue} placeholder="For example Weeding or Properties" autoComplete="off" className={input} />
+      <datalist id={`hs-categories-${id}`}>{categories.map((c) => <option key={c} value={c} />)}</datalist>
+      <span className="text-xs font-normal text-ink-muted">Choose one that is already there, or type a new name.</span>
+    </label>
+  );
+}
+
+function DocCard({ d, isAdmin, categories }: { d: Doc; isAdmin: boolean; categories: string[] }) {
   const archived = d.archivedAt !== null;
   return (
     <li className={`rounded-lg border border-line p-4 ${archived ? "bg-surface" : "bg-surface-raised"}`}>
       <div className="flex flex-wrap items-center gap-2">
-        <h2 className="text-lg font-semibold">{d.title}</h2>
+        <h3 className="text-lg font-semibold">{d.title}</h3>
         {archived && <span className="rounded border border-line px-2 py-0.5 text-xs font-semibold text-ink-muted">ARCHIVED {fmtDate(d.archivedAt!)}</span>}
       </div>
 
@@ -93,25 +106,19 @@ function DocCard({ d, canUpload, isAdmin }: { d: Doc; canUpload: boolean; isAdmi
         </details>
       )}
 
-      {canUpload && !archived && (
-        <div className="mt-3">
-        <FormDialog label="Upload a new version" title={`Upload a new version: ${d.title}`} triggerClassName="btn-sm">
-          <form action={addVersion.bind(null, d.id)} className="flex flex-col gap-3">
-            <p className="text-sm text-ink-muted">The new file becomes the current version. The existing one is kept under previous versions.</p>
-            <label className="flex flex-col gap-1 text-sm font-medium">PDF file
-              <input name="file" type="file" accept="application/pdf,.pdf" required className={input} />
-            </label>
-            <label className="flex flex-col gap-1 text-sm font-medium">What changed (optional)
-              <input name="note" maxLength={500} className={input} />
-            </label>
-            <button className={primary}>Upload new version</button>
-          </form>
-        </FormDialog>
+      {isAdmin && (
+        <div className="mt-4 flex flex-wrap items-center gap-3 border-t border-line pt-3">
+          <FormDialog label="Change category" title={`Change category: ${d.title}`} triggerClassName="btn-sm">
+            <form action={setDocumentCategory.bind(null, d.id)} className="flex flex-col gap-3">
+              <CategoryField id={d.id} categories={categories} defaultValue={d.category} />
+              <button className={primary}>Save category</button>
+            </form>
+          </FormDialog>
         </div>
       )}
 
       {isAdmin && (
-        <form action={(archived ? restoreDocument : archiveDocument).bind(null, d.id)} className="mt-4 flex flex-wrap items-center gap-3 border-t border-line pt-3">
+        <form action={(archived ? restoreDocument : archiveDocument).bind(null, d.id)} className="mt-3 flex flex-wrap items-center gap-3">
           <button className={small}>{archived ? "Restore document" : "Archive document"}</button>
           <span className="text-sm text-ink-muted">
             {archived ? "Staff will be able to see it again." : "Hides it from staff. Nothing is deleted, and you can restore it later."}
@@ -122,7 +129,7 @@ function DocCard({ d, canUpload, isAdmin }: { d: Doc; canUpload: boolean; isAdmi
   );
 }
 
-export default async function HealthSafetyPage({ searchParams }: { searchParams: { error?: string; done?: string; archived?: string } }) {
+export default async function HealthSafetyPage({ searchParams }: { searchParams: { error?: string; done?: string; archived?: string; cat?: string } }) {
   const user = await requireUser();
   const isAdmin = user.role === "admin";
   const error = searchParams.error ? ERRORS[searchParams.error] : undefined;
@@ -133,7 +140,7 @@ export default async function HealthSafetyPage({ searchParams }: { searchParams:
 
   // Staff never receive archived documents; the filter is in the query, not just the page.
   const { rows } = await db().query<Version>(
-    `SELECT v.id, v.document_id, d.title, d.archived_at, v.version_number, v.is_current, v.original_filename, v.size_bytes, v.note,
+    `SELECT v.id, v.document_id, d.title, d.category, d.archived_at, v.version_number, v.is_current, v.original_filename, v.size_bytes, v.note,
             v.uploaded_at, u.name AS uploaded_by_name
        FROM health_safety_versions v
        JOIN health_safety_documents d ON d.id = v.document_id
@@ -146,7 +153,7 @@ export default async function HealthSafetyPage({ searchParams }: { searchParams:
   // Group versions by document: the current one first, the rest as previous versions.
   const docs = new Map<string, Doc>();
   for (const v of rows) {
-    const d = docs.get(v.document_id) ?? { id: v.document_id, title: v.title, archivedAt: v.archived_at, previous: [] };
+    const d = docs.get(v.document_id) ?? { id: v.document_id, title: v.title, category: v.category, archivedAt: v.archived_at, previous: [] };
     if (v.is_current) d.current = v;
     else d.previous.push(v);
     docs.set(v.document_id, d);
@@ -155,6 +162,17 @@ export default async function HealthSafetyPage({ searchParams }: { searchParams:
   const active = all.filter((d) => d.archivedAt === null);
   const archived = all.filter((d) => d.archivedAt !== null);
   const canUpload = isAdmin && storageConfigured();
+  // Categories (first spelling wins when only the case differs), A to Z. Archived documents count too, so a restored one has a home.
+  const byCategory = new Map<string, { name: string; docs: Doc[] }>();
+  for (const d of active) {
+    const k = d.category.toLowerCase();
+    const g = byCategory.get(k) ?? { name: d.category, docs: [] };
+    g.docs.push(d);
+    byCategory.set(k, g);
+  }
+  const groups = [...byCategory.values()].sort((a, b) => a.name.localeCompare(b.name, "en-GB"));
+  const categoryNames = [...new Set(all.map((d) => d.category))].sort((a, b) => a.localeCompare(b, "en-GB"));
+  const openCat = (searchParams.cat ?? "").toLowerCase();
 
   return (
     <div className="flex flex-col gap-6">
@@ -187,6 +205,7 @@ export default async function HealthSafetyPage({ searchParams }: { searchParams:
                   <label className="flex flex-col gap-1 text-sm font-medium">Title
                     <input name="title" required maxLength={150} className={input} />
                   </label>
+                  <CategoryField id="new" categories={categoryNames} />
                   <label className="flex flex-col gap-1 text-sm font-medium">PDF file (up to {MAX_PDF_BYTES / 1024 / 1024} MB)
                     <input name="file" type="file" accept="application/pdf,.pdf" required className={input} />
                   </label>
@@ -213,9 +232,23 @@ export default async function HealthSafetyPage({ searchParams }: { searchParams:
       {active.length === 0 ? (
         <p className="text-ink-muted">No documents have been added yet.{isAdmin ? " Use the upload button at the top right to add the first one." : ""}</p>
       ) : (
-        <ul className="flex flex-col gap-4">
-          {active.map((d) => <DocCard key={d.id} d={d} canUpload={canUpload} isAdmin={isAdmin} />)}
-        </ul>
+        <div className="flex flex-col gap-3">
+          {/* One drop-down per category, closed until opened. The category just used stays open after saving. */}
+          {groups.map((g) => (
+            <details key={g.name} open={g.name.toLowerCase() === openCat} className="group rounded-lg border border-line bg-surface-raised">
+              <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-3 px-4 py-3 [&::-webkit-details-marker]:hidden">
+                <span className="flex items-baseline gap-2">
+                  <span aria-hidden="true" className="inline-block transition-transform group-open:rotate-90">▸</span>
+                  <h2 className="text-lg font-semibold">{g.name}</h2>
+                </span>
+                <span className="rounded-full border border-line bg-white px-2.5 py-0.5 text-sm font-medium text-ink-muted">{g.docs.length} {g.docs.length === 1 ? "document" : "documents"}</span>
+              </summary>
+              <ul className="flex flex-col gap-4 border-t border-line p-4">
+                {g.docs.map((d) => <DocCard key={d.id} d={d} isAdmin={isAdmin} categories={categoryNames} />)}
+              </ul>
+            </details>
+          ))}
+        </div>
       )}
 
       {showArchived && (
@@ -226,7 +259,7 @@ export default async function HealthSafetyPage({ searchParams }: { searchParams:
             <p className="text-ink-muted">No documents have been archived.</p>
           ) : (
             <ul className="flex flex-col gap-4">
-              {archived.map((d) => <DocCard key={d.id} d={d} canUpload={canUpload} isAdmin={isAdmin} />)}
+              {archived.map((d) => <DocCard key={d.id} d={d} isAdmin={isAdmin} categories={categoryNames} />)}
             </ul>
           )}
         </section>

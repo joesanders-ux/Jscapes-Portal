@@ -20,6 +20,13 @@ async function readPdf(fd: FormData): Promise<{ buf: Buffer; name: string } | { 
   return { buf, name: file.name.slice(0, 200) || "document.pdf" };
 }
 
+/** A tidy category name. If a category already exists with the same letters in a different case, that spelling is reused. */
+async function categoryName(raw: unknown): Promise<string> {
+  const c = String(raw ?? "").trim().replace(/\s+/g, " ").slice(0, 60) || "General";
+  const r = await db().query<{ category: string }>("SELECT category FROM health_safety_documents WHERE lower(category) = lower($1) LIMIT 1", [c]);
+  return r.rows[0]?.category ?? c;
+}
+
 // Both actions re-check the admin role on the server. Hiding the form from staff is not security.
 
 export async function addDocument(formData: FormData) {
@@ -31,13 +38,14 @@ export async function addDocument(formData: FormData) {
   if (!title) redirect(`${PAGE}?error=title`);
   const pdf = await readPdf(formData);
   if ("error" in pdf) redirect(`${PAGE}?error=${pdf.error}`);
+  const category = await categoryName(formData.get("category"));
 
   const key = `${randomUUID()}.pdf`;
   await saveFile(key, pdf.buf);
   const client = await db().connect();
   try {
     await client.query("BEGIN");
-    const doc = await client.query("INSERT INTO health_safety_documents (title, created_by) VALUES ($1, $2) RETURNING id", [title, admin.id]);
+    const doc = await client.query("INSERT INTO health_safety_documents (title, category, created_by) VALUES ($1, $2, $3) RETURNING id", [title, category, admin.id]);
     await client.query(
       `INSERT INTO health_safety_versions (document_id, version_number, is_current, original_filename, size_bytes, storage_key, note, uploaded_by)
        VALUES ($1, 1, true, $2, $3, $4, $5, $6)`,
@@ -52,7 +60,7 @@ export async function addDocument(formData: FormData) {
     client.release();
   }
   revalidatePath(PAGE);
-  redirect(`${PAGE}?done=added`);
+  redirect(`${PAGE}?done=added&cat=${encodeURIComponent(category)}`);
 }
 
 /** Adds a new version. The old current version is kept as a previous version, never replaced. */
@@ -121,4 +129,15 @@ export async function restoreDocument(documentId: string) {
   );
   revalidatePath(PAGE);
   redirect(`${PAGE}?${res.rowCount ? "done=restored" : "error=missing"}`);
+}
+
+/** Admin: move a document to another category (or a new one). */
+export async function setDocumentCategory(documentId: string, formData: FormData) {
+  await requireAdmin();
+  if (!uuid(documentId)) redirect(`${PAGE}?error=missing`);
+  const category = await categoryName(formData.get("category"));
+  const r = await db().query("UPDATE health_safety_documents SET category = $2 WHERE id = $1", [documentId, category]);
+  if (r.rowCount === 0) redirect(`${PAGE}?error=missing`);
+  revalidatePath(PAGE);
+  redirect(`${PAGE}?done=category&cat=${encodeURIComponent(category)}`);
 }

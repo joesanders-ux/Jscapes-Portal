@@ -145,3 +145,5 @@ Under the reminder banners the main dashboard has four boxes in a 2 x 2 grid: **
 ## Navigation and Health and Safety layout
 
 The menu item and page title formerly called "Team calendar" (`/calendar`) are now **Accidents and Reporting**; the page itself is unchanged (the dashboard's Calendar box still links to it). On Health and Safety, admins have an upload icon button at the top right that opens the Add a document form as a pop-up, and a "Show/Hide archived documents (n)" button that is always on display (`?archived=1`).
+
+Health and Safety documents are grouped into **categories** (migration 0024, `health_safety_documents.category`, default "General"). Each category is a drop-down, closed until opened, showing its document count; the category just used stays open after saving. Admins type a category when uploading (existing ones are suggested; a new name creates a new category; the same name in a different case reuses the existing spelling) and can move a document with "Change category". The "Upload a new version" button was removed from the page (the `addVersion` server action is still in `actions.ts`).
