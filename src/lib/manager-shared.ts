@@ -1,13 +1,13 @@
 import { addDays, addMonths, fmtMonth, startOfMonth, toDate } from "./dates";
 
-/** The figures on the manager dashboard. `entry` is who fills them in: by hand, or ServiceM8 (hand entry is the fallback). */
+/** The figures on the manager dashboard. Where each one comes from (hand entry, GoHighLevel or ServiceM8) is decided in `metricSource` (src/lib/manager.ts). */
 export const METRICS = {
-  reviews: { label: "Reviews received", entry: "manual" },
-  calls: { label: "Calls received", entry: "manual" },
-  messages: { label: "Messages received", entry: "manual" },
-  emails: { label: "Emails received", entry: "manual" },
-  appointments: { label: "Appointments booked", entry: "servicem8" },
-  visits: { label: "Visits completed", entry: "servicem8" },
+  reviews: { label: "Reviews received" },
+  calls: { label: "Calls received" },
+  messages: { label: "Messages received" },
+  emails: { label: "Emails received" },
+  appointments: { label: "Appointments booked" },
+  visits: { label: "Visits completed" },
 } as const;
 export type Metric = keyof typeof METRICS;
 export const METRIC_KEYS = Object.keys(METRICS) as Metric[];

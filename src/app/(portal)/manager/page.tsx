@@ -5,7 +5,7 @@ import { requireUser } from "@/lib/auth";
 import { FormDialog } from "@/components/FormDialog";
 import { addDays, fmtShort, startOfWeek, todayLondon } from "@/lib/dates";
 import { METRIC_KEYS, METRICS, RANGES, changeText, isRange, periodFor, type Metric } from "@/lib/manager-shared";
-import { serviceM8Configured, syncServiceM8 } from "@/lib/manager";
+import { ghlConfigured, metricSource, serviceM8Configured, syncGhl, syncServiceM8 } from "@/lib/manager";
 import { saveFigures, syncNow } from "./actions";
 
 type Search = { range?: string; done?: string; error?: string; open?: string };
@@ -28,13 +28,18 @@ export default async function ManagerPage({ searchParams }: { searchParams: Sear
   const today = todayLondon();
   const range = isRange(searchParams.range) ? searchParams.range : "month";
   const period = periodFor(range, today);
-  const connected = serviceM8Configured();
+  const ghl = ghlConfigured();
+  const sm8 = serviceM8Configured();
 
-  // ServiceM8 is asked again when it was last asked over an hour ago (a failed attempt counts, so a problem does not slow every view).
-  let sync = (await db().query<{ last_attempt_at: Date | null; last_success_at: Date | null; last_error: string }>("SELECT last_attempt_at, last_success_at, last_error FROM integration_sync WHERE name = 'servicem8'")).rows[0];
-  if (connected && (!sync?.last_attempt_at || Date.now() - sync.last_attempt_at.getTime() > 60 * 60 * 1000)) {
-    await syncServiceM8();
-    sync = (await db().query<{ last_attempt_at: Date | null; last_success_at: Date | null; last_error: string }>("SELECT last_attempt_at, last_success_at, last_error FROM integration_sync WHERE name = 'servicem8'")).rows[0];
+  // Each connected source is asked again when it was last asked over an hour ago (a failed attempt counts, so a problem does not slow every view).
+  type SyncRow = { name: string; last_attempt_at: Date | null; last_success_at: Date | null; last_error: string };
+  const loadSync = async () => new Map((await db().query<SyncRow>("SELECT name, last_attempt_at, last_success_at, last_error FROM integration_sync")).rows.map((r) => [r.name, r]));
+  let syncs = await loadSync();
+  const stale = (name: string) => { const t = syncs.get(name)?.last_attempt_at; return !t || Date.now() - t.getTime() > 60 * 60 * 1000; };
+  const due = [ghl && stale("ghl") ? syncGhl : null, sm8 && stale("servicem8") ? syncServiceM8 : null].filter((f): f is typeof syncGhl => f !== null);
+  if (due.length > 0) {
+    await Promise.all(due.map((f) => f()));
+    syncs = await loadSync();
   }
 
   const { rows } = await db().query<{ metric: Metric; day: string; count: number }>(
@@ -50,9 +55,9 @@ export default async function ManagerPage({ searchParams }: { searchParams: Sear
     weeks.push({ start: w, from: w < period.from ? period.from : w, to: addDays(w, 6) > period.to ? period.to : addDays(w, 6) });
   }
   const done = searchParams.done ? DONE[searchParams.done] : undefined;
-  const error = searchParams.error === "sync" ? sync?.last_error || "ServiceM8 could not be reached." : searchParams.error ? ERRORS[searchParams.error] : undefined;
+  const error = searchParams.error === "sync" ? [syncs.get("ghl")?.last_error, syncs.get("servicem8")?.last_error].filter(Boolean).join(" ") || "A connected system could not be reached." : searchParams.error ? ERRORS[searchParams.error] : undefined;
   const dialogOpen = searchParams.open === "1" && Boolean(error);
-  const handMetrics = METRIC_KEYS.filter((m) => METRICS[m].entry === "manual" || !connected);
+  const handMetrics = METRIC_KEYS.filter((m) => metricSource(m) === "manual");
 
   return (
     <div className="flex flex-col gap-6">
@@ -75,7 +80,7 @@ export default async function ManagerPage({ searchParams }: { searchParams: Sear
               </div>
               <p className="text-sm text-ink-muted">
                 Entering a number for a day that already has one replaces it.
-                {connected && " Appointments and visits come from ServiceM8, so they are not entered here."}
+                {(ghl || sm8) && " Figures that come from GoHighLevel or ServiceM8 are not entered here."}
               </p>
               <button className="self-start btn-primary">Save figures</button>
             </form>
@@ -99,7 +104,7 @@ export default async function ManagerPage({ searchParams }: { searchParams: Sear
           const ch = changeText(now, before, period.prevTitle);
           const weekly = weeks.map((w) => sum(m, w.from, w.to));
           const max = Math.max(1, ...weekly);
-          const fromServiceM8 = METRICS[m].entry === "servicem8" && connected;
+          const source = { ghl: "From GoHighLevel", servicem8: "From ServiceM8", manual: "Entered by hand" }[metricSource(m)];
           return (
             <div key={m} className="flex flex-col gap-2 rounded-lg border border-line bg-surface-raised p-4">
               <h2 className="text-sm font-semibold text-ink-muted">{METRICS[m].label}</h2>
@@ -108,7 +113,7 @@ export default async function ManagerPage({ searchParams }: { searchParams: Sear
               <div aria-hidden="true" className="flex h-10 items-end gap-0.5">
                 {weekly.map((v, i) => <div key={i} className="flex-1 rounded-t bg-brand" style={{ height: `${Math.max(v > 0 ? 8 : 2, (v / max) * 100)}%` }} />)}
               </div>
-              <p className="text-xs text-ink-muted">{fromServiceM8 ? "From ServiceM8" : "Entered by hand"}</p>
+              <p className="text-xs text-ink-muted">{source}</p>
             </div>
           );
         })}
@@ -145,26 +150,33 @@ export default async function ManagerPage({ searchParams }: { searchParams: Sear
         <p className="text-sm text-ink-muted">A dash means nothing has been recorded. A week at the edge of the period only counts the days inside it.</p>
       </section>
 
-      <section aria-labelledby="sm8" className="flex flex-col gap-2 rounded-lg border border-line bg-surface-raised p-4">
-        <h2 id="sm8" className="text-lg font-semibold">ServiceM8</h2>
-        {connected ? (
-          <>
-            <p className="text-sm">
-              Appointments booked are the scheduled bookings in ServiceM8 for each day. Visits completed are the visits staff have checked in to and recorded time on.
-              {sync?.last_success_at ? ` Last updated ${fmtStamp(sync.last_success_at)}.` : " Not updated yet."}
-              {" "}It refreshes itself about once an hour when this page is opened.
-            </p>
-            {sync?.last_error && <p role="alert" className="text-sm text-danger">The last update failed: {sync.last_error}</p>}
-            <form action={syncNow}>
-              <input type="hidden" name="range" value={range} />
-              <button className="btn-outline btn-sm">Update from ServiceM8 now</button>
-            </form>
-          </>
-        ) : (
-          <p className="text-sm text-ink-muted">
-            ServiceM8 is not connected, so appointments and visits are entered by hand with Enter figures. To connect it, add your ServiceM8 API key as
-            <code className="mx-1 rounded bg-surface px-1">SERVICEM8_API_KEY</code> in the Railway variables and redeploy.
-          </p>
+      <section aria-labelledby="sources" className="flex flex-col gap-3 rounded-lg border border-line bg-surface-raised p-4">
+        <h2 id="sources" className="text-lg font-semibold">Where the figures come from</h2>
+        {[
+          { name: "ghl", title: "GoHighLevel", on: ghl, what: "Appointments booked: the appointments (not cancelled) on every calendar, counted on the day they start.", vars: "GHL_API_TOKEN and GHL_LOCATION_ID" },
+          { name: "servicem8", title: "ServiceM8", on: sm8, what: `Visits completed: the visits staff checked in to and recorded time on.${ghl ? "" : " Appointments booked: the scheduled bookings."}`, vars: "SERVICEM8_API_KEY" },
+        ].map((x) => {
+          const st = syncs.get(x.name);
+          return (
+            <div key={x.name} className="flex flex-col gap-1 border-t border-line pt-3 first:border-t-0 first:pt-0">
+              <h3 className="font-semibold">{x.title} <span className="text-sm font-normal text-ink-muted">({x.on ? "connected" : "not connected"})</span></h3>
+              {x.on ? (
+                <>
+                  <p className="text-sm">{x.what}{st?.last_success_at ? ` Last updated ${fmtStamp(st.last_success_at)}.` : " Not updated yet."}</p>
+                  {st?.last_error && <p role="alert" className="text-sm text-danger">The last update failed: {st.last_error}</p>}
+                </>
+              ) : (
+                <p className="text-sm text-ink-muted">Not connected. To connect it, add <code className="rounded bg-surface px-1">{x.vars}</code> in the Railway variables and redeploy. Until then those figures are entered by hand.</p>
+              )}
+            </div>
+          );
+        })}
+        {(ghl || sm8) && (
+          <form action={syncNow} className="flex flex-wrap items-center gap-3">
+            <input type="hidden" name="range" value={range} />
+            <button className="btn-outline btn-sm">Update now</button>
+            <span className="text-sm text-ink-muted">They also refresh themselves about once an hour when this page is opened.</span>
+          </form>
         )}
       </section>
     </div>

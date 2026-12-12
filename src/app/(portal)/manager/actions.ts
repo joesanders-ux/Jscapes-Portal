@@ -4,8 +4,8 @@ import { redirect } from "next/navigation";
 import { db } from "@/lib/db";
 import { requireAdmin } from "@/lib/auth";
 import { isYmd, todayLondon } from "@/lib/dates";
-import { METRIC_KEYS, METRICS, MAX_COUNT, isRange } from "@/lib/manager-shared";
-import { serviceM8Configured, syncServiceM8 } from "@/lib/manager";
+import { METRIC_KEYS, MAX_COUNT, isRange } from "@/lib/manager-shared";
+import { metricSource, syncAll } from "@/lib/manager";
 
 const PAGE = "/manager";
 const back = (fd: FormData, q: string) => {
@@ -14,8 +14,8 @@ const back = (fd: FormData, q: string) => {
 };
 
 /**
- * Admin only: save the figures for one day. Each box left empty is left as it was. Appointments and visits are only
- * entered by hand when ServiceM8 is not connected (otherwise ServiceM8 provides them). Every rule is re-checked here.
+ * Admin only: save the figures for one day. Each box left empty is left as it was. Figures that GoHighLevel or ServiceM8
+ * provide are not entered by hand. Every rule is re-checked here.
  */
 export async function saveFigures(fd: FormData) {
   const admin = await requireAdmin();
@@ -26,7 +26,7 @@ export async function saveFigures(fd: FormData) {
   const metric: string[] = [];
   const counts: number[] = [];
   for (const m of METRIC_KEYS) {
-    if (METRICS[m].entry === "servicem8" && serviceM8Configured()) continue;
+    if (metricSource(m) !== "manual") continue; // filled in by GoHighLevel or ServiceM8
     const raw = String(fd.get(`m_${m}`) ?? "").trim();
     if (raw === "") continue;
     if (!/^\d{1,6}$/.test(raw) || Number(raw) > MAX_COUNT) redirect(back(fd, `error=number&open=1`));
@@ -45,10 +45,10 @@ export async function saveFigures(fd: FormData) {
   redirect(back(fd, "done=saved"));
 }
 
-/** Admin only: ask ServiceM8 for the latest appointments and visits now. */
+/** Admin only: ask GoHighLevel and ServiceM8 for the latest figures now. */
 export async function syncNow(fd: FormData) {
   await requireAdmin();
-  const r = await syncServiceM8();
+  const r = await syncAll();
   revalidatePath(PAGE);
   redirect(back(fd, r.ok ? "done=synced" : "error=sync"));
 }

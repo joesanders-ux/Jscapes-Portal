@@ -2,54 +2,80 @@ import "server-only";
 import { db } from "./db";
 import { addDays, todayLondon } from "./dates";
 import { listDays } from "./timesheets-shared";
+import type { Metric } from "./manager-shared";
 
 /**
- * ServiceM8 (REST API, https://developer.servicem8.com/docs/rest-overview). The key is a server-side environment
- * variable (SERVICEM8_API_KEY); nothing is stored in the code. Only reads are made.
+ * Where each Manager Dashboard figure comes from. All keys are server-side environment variables; nothing is stored
+ * in the code, and only reads are made.
  *
- * What is counted (from /jobactivity.json), by the day of the activity's start_date:
- *   appointments  scheduled bookings (activity_was_scheduled = 1), i.e. what ServiceM8 shows as a Scheduled Booking
+ *  GoHighLevel   GHL_API_TOKEN (a Private Integration token) and GHL_LOCATION_ID -> appointments booked
+ *  ServiceM8     SERVICEM8_API_KEY -> visits completed (and appointments, when GoHighLevel is not connected)
+ *  by hand       everything else, and anything whose source is not connected
+ */
+export type Source = "ghl" | "servicem8" | "manual";
+export const ghlConfigured = () => Boolean(process.env.GHL_API_TOKEN && process.env.GHL_LOCATION_ID);
+export const serviceM8Configured = () => Boolean(process.env.SERVICEM8_API_KEY);
+
+export function metricSource(m: Metric): Source {
+  if (m === "appointments") return ghlConfigured() ? "ghl" : serviceM8Configured() ? "servicem8" : "manual";
+  if (m === "visits") return serviceM8Configured() ? "servicem8" : "manual";
+  return "manual";
+}
+
+export type SyncResult = { ok: true; days: number } | { ok: false; error: string };
+type Name = "ghl" | "servicem8";
+
+async function startAttempt(name: Name) {
+  await db().query(
+    `INSERT INTO integration_sync (name, last_attempt_at) VALUES ($1, now())
+     ON CONFLICT (name) DO UPDATE SET last_attempt_at = now()`,
+    [name]
+  );
+  const prior = await db().query<{ last_success_at: Date | null }>("SELECT last_success_at FROM integration_sync WHERE name = $1", [name]);
+  return Boolean(prior.rows[0]?.last_success_at);
+}
+async function fail(name: Name, error: string): Promise<SyncResult> {
+  await db().query("UPDATE integration_sync SET last_error = $2 WHERE name = $1", [name, error.slice(0, 500)]);
+  return { ok: false, error };
+}
+async function finish(name: Name, source: Source, rows: { metric: string[]; days: string[]; counts: number[] }): Promise<SyncResult> {
+  await db().query(
+    `INSERT INTO manager_metric_days (metric, day, count, source)
+     SELECT t.m, t.d, t.c, $4 FROM unnest($1::text[], $2::date[], $3::int[]) AS t(m, d, c)
+     ON CONFLICT (metric, day) DO UPDATE SET count = EXCLUDED.count, source = EXCLUDED.source, updated_at = now()`,
+    [rows.metric, rows.days, rows.counts, source]
+  );
+  await db().query("UPDATE integration_sync SET last_success_at = now(), last_error = '' WHERE name = $1", [name]);
+  return { ok: true, days: rows.days.length };
+}
+const timeoutText = (err: unknown) => (err instanceof Error && err.name === "TimeoutError" ? "took too long to answer" : "could not be reached");
+
+/* ------------------------------------------------------------------ ServiceM8 */
+/**
+ * ServiceM8 (https://developer.servicem8.com/docs/rest-overview), from /jobactivity.json by the day of start_date:
+ *   appointments  scheduled bookings (activity_was_scheduled = 1)   (only when GoHighLevel is not connected)
  *   visits        recorded time on a job (activity_was_recorded = 1), i.e. someone checked in and did the visit
  * Inactive (deleted) records are ignored.
  */
-const BASE = "https://api.servicem8.com/api_1.0";
-export const serviceM8Configured = () => Boolean(process.env.SERVICEM8_API_KEY);
-
+const SM8 = "https://api.servicem8.com/api_1.0";
 const truthy = (v: unknown) => v === true || v === 1 || v === "1" || v === "true";
 const inactive = (v: unknown) => v === false || v === 0 || v === "0" || v === "false";
-
 type Activity = { start_date?: unknown; active?: unknown; activity_was_scheduled?: unknown; activity_was_recorded?: unknown };
 
-export type SyncResult = { ok: true; days: number } | { ok: false; error: string };
-
-/**
- * Reads recent job activities and stores a count per day for appointments and visits. The first ever sync goes back a
- * year; later ones go back 60 days (to pick up changes). Days with none are stored as 0, so a cancelled booking drops out.
- */
+/** The first sync goes back a year; later ones 60 days. Days with none are stored as 0, so a cancelled booking drops out. */
 export async function syncServiceM8(): Promise<SyncResult> {
   const key = process.env.SERVICEM8_API_KEY;
   if (!key) return { ok: false, error: "ServiceM8 is not connected. Add SERVICEM8_API_KEY to the server settings." };
   const today = todayLondon();
-
-  await db().query(
-    `INSERT INTO integration_sync (name, last_attempt_at) VALUES ('servicem8', now())
-     ON CONFLICT (name) DO UPDATE SET last_attempt_at = now()`
-  );
-  const fail = async (error: string): Promise<SyncResult> => {
-    await db().query("UPDATE integration_sync SET last_error = $1 WHERE name = 'servicem8'", [error.slice(0, 500)]);
-    return { ok: false, error };
-  };
-
+  const before = await startAttempt("servicem8");
   try {
-    const prior = await db().query<{ last_success_at: Date | null }>("SELECT last_success_at FROM integration_sync WHERE name = 'servicem8'");
-    const from = addDays(today, prior.rows[0]?.last_success_at ? -60 : -365);
-
-    const url = `${BASE}/jobactivity.json?${new URLSearchParams({ $filter: `start_date gt '${from} 00:00:00'` })}`;
+    const from = addDays(today, before ? -60 : -365);
+    const url = `${SM8}/jobactivity.json?${new URLSearchParams({ $filter: `start_date gt '${from} 00:00:00'` })}`;
     const res = await fetch(url, { headers: { "X-API-Key": key, Accept: "application/json" }, signal: AbortSignal.timeout(20_000), cache: "no-store" });
-    if (res.status === 401 || res.status === 403) return fail("ServiceM8 refused the API key. Check SERVICEM8_API_KEY, and that the key can read job activities.");
-    if (!res.ok) return fail(`ServiceM8 answered with an error (${res.status}). Try again later.`);
+    if (res.status === 401 || res.status === 403) return fail("servicem8", "ServiceM8 refused the API key. Check SERVICEM8_API_KEY, and that the key can read job activities.");
+    if (!res.ok) return fail("servicem8", `ServiceM8 answered with an error (${res.status}). Try again later.`);
     const rows: unknown = await res.json();
-    if (!Array.isArray(rows)) return fail("ServiceM8 sent something unexpected back.");
+    if (!Array.isArray(rows)) return fail("servicem8", "ServiceM8 sent something unexpected back.");
 
     const appointments = new Map<string, number>();
     const visits = new Map<string, number>();
@@ -60,24 +86,96 @@ export async function syncServiceM8(): Promise<SyncResult> {
       if (truthy(r.activity_was_scheduled)) appointments.set(day, (appointments.get(day) ?? 0) + 1);
       if (truthy(r.activity_was_recorded)) visits.set(day, (visits.get(day) ?? 0) + 1);
     }
-
-    const metric: string[] = [];
-    const days: string[] = [];
-    const counts: number[] = [];
-    const end = addDays(today, 60); // bookings already made for the next two months
-    for (const d of listDays(from, end)) {
-      metric.push("appointments"); days.push(d); counts.push(appointments.get(d) ?? 0);
-      if (d <= today) { metric.push("visits"); days.push(d); counts.push(visits.get(d) ?? 0); }
+    const out = { metric: [] as string[], days: [] as string[], counts: [] as number[] };
+    for (const d of listDays(from, addDays(today, 60))) {
+      if (!ghlConfigured()) { out.metric.push("appointments"); out.days.push(d); out.counts.push(appointments.get(d) ?? 0); }
+      if (d <= today) { out.metric.push("visits"); out.days.push(d); out.counts.push(visits.get(d) ?? 0); }
     }
-    await db().query(
-      `INSERT INTO manager_metric_days (metric, day, count, source)
-       SELECT t.m, t.d, t.c, 'servicem8' FROM unnest($1::text[], $2::date[], $3::int[]) AS t(m, d, c)
-       ON CONFLICT (metric, day) DO UPDATE SET count = EXCLUDED.count, source = 'servicem8', updated_at = now()`,
-      [metric, days, counts]
-    );
-    await db().query("UPDATE integration_sync SET last_success_at = now(), last_error = '' WHERE name = 'servicem8'");
-    return { ok: true, days: days.length };
+    return await finish("servicem8", "servicem8", out);
   } catch (err) {
-    return fail(err instanceof Error && err.name === "TimeoutError" ? "ServiceM8 took too long to answer. Try again later." : "Could not reach ServiceM8. Try again later.");
+    return fail("servicem8", `ServiceM8 ${timeoutText(err)}. Try again later.`);
   }
+}
+
+/* ---------------------------------------------------------------- GoHighLevel */
+/**
+ * GoHighLevel API v2 (https://services.leadconnectorhq.com), Authorization: Bearer <Private Integration token>.
+ * The token needs the read scopes for calendars and calendar events. Every calendar in the location is listed, then
+ * its events are read a month at a time (the events call needs a calendar, user or group plus a start and end time in
+ * milliseconds). Appointments booked = events counted on the day they start; cancelled and invalid ones are left out.
+ */
+const GHL = "https://services.leadconnectorhq.com";
+type GhlEvent = { id?: unknown; startTime?: unknown; appointmentStatus?: unknown; status?: unknown };
+
+/** The London date an event starts on. A time with a zone ("...Z") is converted; one without is taken as it is written. */
+function eventDay(v: unknown): string | null {
+  if (typeof v === "number") return new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/London" }).format(new Date(v));
+  if (typeof v !== "string") return null;
+  if (/^\d{4}-\d{2}-\d{2}/.test(v) && !/(Z|[+-]\d{2}:?\d{2})$/.test(v)) return v.slice(0, 10);
+  const t = new Date(v);
+  return Number.isNaN(t.getTime()) ? null : new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/London" }).format(t);
+}
+const cancelled = (e: GhlEvent) => /^(cancel+ed|invalid)$/i.test(String(e.appointmentStatus ?? e.status ?? ""));
+
+export async function syncGhl(): Promise<SyncResult> {
+  const token = process.env.GHL_API_TOKEN;
+  const locationId = process.env.GHL_LOCATION_ID;
+  if (!token || !locationId) return { ok: false, error: "GoHighLevel is not connected. Add GHL_API_TOKEN and GHL_LOCATION_ID to the server settings." };
+  const today = todayLondon();
+  const before = await startAttempt("ghl");
+  const headers = { Authorization: `Bearer ${token}`, Version: "2021-04-15", Accept: "application/json" };
+  const get = (path: string, q: Record<string, string>) =>
+    fetch(`${GHL}${path}?${new URLSearchParams(q)}`, { headers, signal: AbortSignal.timeout(20_000), cache: "no-store" });
+  const refused = "GoHighLevel refused the token. Check GHL_API_TOKEN, and that it can read calendars and calendar events.";
+
+  try {
+    const from = addDays(today, before ? -60 : -365);
+    const to = addDays(today, 60);
+
+    const cal = await get("/calendars/", { locationId });
+    if (cal.status === 401 || cal.status === 403) return fail("ghl", refused);
+    if (!cal.ok) return fail("ghl", `GoHighLevel answered with an error (${cal.status}) when listing calendars. Check GHL_LOCATION_ID.`);
+    const calJson = (await cal.json()) as { calendars?: { id?: unknown }[] };
+    const calendars = (calJson.calendars ?? []).map((c) => c.id).filter((id): id is string => typeof id === "string");
+    if (calendars.length === 0) return fail("ghl", "GoHighLevel has no calendars for that location, so there are no appointments to count.");
+
+    // Month-long windows, as milliseconds. Each event is counted once, even if it turns up in two windows.
+    const windows: [number, number][] = [];
+    for (let s = from; s <= to; s = addDays(s, 31)) {
+      const e = addDays(s, 31) > addDays(to, 1) ? addDays(to, 1) : addDays(s, 31);
+      windows.push([Date.parse(`${s}T00:00:00Z`), Date.parse(`${e}T00:00:00Z`)]);
+    }
+    const seen = new Set<string>();
+    const perDay = new Map<string, number>();
+    for (const calendarId of calendars) {
+      const results = await Promise.all(windows.map(([a, b]) => get("/calendars/events", { locationId, calendarId, startTime: String(a), endTime: String(b) })));
+      for (const r of results) {
+        if (r.status === 401 || r.status === 403) return fail("ghl", refused);
+        if (!r.ok) return fail("ghl", `GoHighLevel answered with an error (${r.status}) when reading appointments.`);
+        const body = (await r.json()) as { events?: GhlEvent[] };
+        for (const e of body.events ?? []) {
+          if (cancelled(e)) continue;
+          const key = `${calendarId}|${typeof e.id === "string" ? e.id : JSON.stringify(e)}`;
+          if (seen.has(key)) continue;
+          seen.add(key);
+          const day = eventDay(e.startTime);
+          if (day && day >= from && day <= to) perDay.set(day, (perDay.get(day) ?? 0) + 1);
+        }
+      }
+    }
+    const out = { metric: [] as string[], days: [] as string[], counts: [] as number[] };
+    for (const d of listDays(from, to)) { out.metric.push("appointments"); out.days.push(d); out.counts.push(perDay.get(d) ?? 0); }
+    return await finish("ghl", "ghl", out);
+  } catch (err) {
+    return fail("ghl", `GoHighLevel ${timeoutText(err)}. Try again later.`);
+  }
+}
+
+/** Updates every connected source. Returns the first problem, if any. */
+export async function syncAll(): Promise<SyncResult> {
+  let error: string | undefined;
+  let days = 0;
+  if (ghlConfigured()) { const r = await syncGhl(); if (r.ok) days += r.days; else error ??= r.error; }
+  if (serviceM8Configured()) { const r = await syncServiceM8(); if (r.ok) days += r.days; else error ??= r.error; }
+  return error ? { ok: false, error } : { ok: true, days };
 }
