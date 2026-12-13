@@ -76,12 +76,13 @@ export async function setEmployeeOfMonth(formData: FormData) {
   const id = String(formData.get("user") ?? "");
   if (!uuid(id)) return;
   const message = text(formData, "message", 300);
+  const feedback = text(formData, "feedback", 600);
   await db().query(
-    `INSERT INTO employee_of_month (month, user_id, name, message, set_by)
-     SELECT date_trunc('month', now() AT TIME ZONE 'Europe/London')::date, u.id, u.name, $2, $3 FROM users u WHERE u.id = $1 AND u.active
+    `INSERT INTO employee_of_month (month, user_id, name, message, feedback, set_by)
+     SELECT date_trunc('month', now() AT TIME ZONE 'Europe/London')::date, u.id, u.name, $2, $3, $4 FROM users u WHERE u.id = $1 AND u.active
      ON CONFLICT (month) DO UPDATE
-       SET user_id = EXCLUDED.user_id, name = EXCLUDED.name, message = EXCLUDED.message, set_by = EXCLUDED.set_by, set_at = now()`,
-    [id, message, admin.id]
+       SET user_id = EXCLUDED.user_id, name = EXCLUDED.name, message = EXCLUDED.message, feedback = EXCLUDED.feedback, set_by = EXCLUDED.set_by, set_at = now()`,
+    [id, message, feedback, admin.id]
   );
   revalidatePath("/");
 }

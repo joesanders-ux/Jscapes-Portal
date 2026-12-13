@@ -40,8 +40,8 @@ export default async function DashboardPage() {
         WHERE event_date BETWEEN $1 AND $2 ORDER BY event_date, start_time NULLS FIRST, title`,
       [monthDays[0], monthDays[monthDays.length - 1]]
     ),
-    db().query<{ name: string; message: string }>(
-      "SELECT name, message FROM employee_of_month WHERE month = date_trunc('month', now() AT TIME ZONE 'Europe/London')::date"
+    db().query<{ name: string; message: string; feedback: string; user_id: string | null }>(
+      "SELECT name, message, feedback, user_id FROM employee_of_month WHERE month = date_trunc('month', now() AT TIME ZONE 'Europe/London')::date"
     ),
     isAdmin ? db().query<{ id: string; name: string }>("SELECT id, name FROM users WHERE active ORDER BY lower(name)") : Promise.resolve({ rows: [] as { id: string; name: string }[] }),
   ]);
@@ -98,13 +98,16 @@ export default async function DashboardPage() {
                 <form action={setEmployeeOfMonth} className="flex flex-col gap-3">
                   <p className="text-sm text-ink-muted">Everyone sees this on their dashboard for {fmtMonth(today)}.</p>
                   <label className="flex flex-col gap-1 text-sm font-medium">Team member
-                    <select name="user" required defaultValue="" className="h-10 rounded border border-line bg-white px-3 font-normal">
+                    <select name="user" required defaultValue={winner?.user_id ?? ""} className="h-10 rounded border border-line bg-white px-3 font-normal">
                       <option value="" disabled>Choose a team member</option>
                       {staffList.rows.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}
                     </select>
                   </label>
                   <label className="flex flex-col gap-1 text-sm font-medium">Why they were chosen
-                    <textarea name="message" rows={3} maxLength={300} className="rounded border border-line bg-white px-3 py-2 font-normal" />
+                    <textarea name="message" rows={2} maxLength={300} defaultValue={winner?.message ?? ""} className="rounded border border-line bg-white px-3 py-2 font-normal" />
+                  </label>
+                  <label className="flex flex-col gap-1 text-sm font-medium">Feedback for them (everyone can read it)
+                    <textarea name="feedback" rows={4} maxLength={600} defaultValue={winner?.feedback ?? ""} placeholder="A few words of thanks or feedback" className="rounded border border-line bg-white px-3 py-2 font-normal" />
                   </label>
                   <button className="self-start btn-primary">Save</button>
                 </form>
@@ -116,6 +119,12 @@ export default async function DashboardPage() {
               <p className="text-sm font-semibold text-ink-muted">{fmtMonth(today)}</p>
               <p className="text-3xl font-semibold leading-tight">{winner.name}</p>
               {winner.message && <p className="whitespace-pre-line text-sm">{winner.message}</p>}
+              {winner.feedback && (
+                <figure className="mx-auto mt-1 max-h-32 w-full overflow-y-auto rounded border border-line bg-brand-soft p-3 text-left">
+                  <figcaption className="text-xs font-semibold text-ink-muted">Feedback for {winner.name}</figcaption>
+                  <blockquote className="mt-1 whitespace-pre-line text-sm">{winner.feedback}</blockquote>
+                </figure>
+              )}
               {isAdmin && (
                 <form action={clearEmployeeOfMonth} className="mt-2"><button className="btn-sm">Remove</button></form>
               )}
