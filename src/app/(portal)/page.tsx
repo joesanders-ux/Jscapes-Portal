@@ -7,7 +7,7 @@ import { CATEGORIES } from "@/lib/equipment-shared";
 import { availabilityReminder, pendingChangeRequestCount } from "@/lib/availability";
 import { hiddenShiftSummary, unreadNotifications } from "@/lib/shifts";
 import { markAllNotificationsRead, markNotificationRead } from "@/app/(portal)/notifications/actions";
-import { clearEmployeeOfMonth, createPost, deletePost, setEmployeeOfMonth, togglePin } from "@/app/actions";
+import { castVote, clearEmployeeOfMonth, createPost, deletePost, setEmployeeOfMonth, togglePin, withdrawVote } from "@/app/actions";
 import { EventBadge } from "@/components/EventBadge";
 import { FormDialog } from "@/components/FormDialog";
 import { EVENT_META, EVENT_TYPES, fmtTime, type CalendarEvent } from "@/lib/events";
@@ -46,6 +46,26 @@ export default async function DashboardPage() {
     isAdmin ? db().query<{ id: string; name: string }>("SELECT id, name FROM users WHERE active ORDER BY lower(name)") : Promise.resolve({ rows: [] as { id: string; name: string }[] }),
   ]);
   const winner = eom.rows[0];
+  // Votes: everyone can see their own vote. Only administrators are sent anyone else's.
+  const thisMonth = "date_trunc('month', now() AT TIME ZONE 'Europe/London')::date";
+  const [myVote, colleagues, allVotes] = await Promise.all([
+    db().query<{ nominee_id: string; name: string; reason: string }>(
+      `SELECT v.nominee_id, u.name, v.reason FROM employee_of_month_votes v JOIN users u ON u.id = v.nominee_id WHERE v.month = ${thisMonth} AND v.voter_id = $1`,
+      [user.id]
+    ),
+    db().query<{ id: string; name: string }>("SELECT id, name FROM users WHERE active AND id <> $1 ORDER BY lower(name)", [user.id]),
+    isAdmin
+      ? db().query<{ nominee: string; voter: string; reason: string }>(
+          `SELECT n.name AS nominee, vt.name AS voter, v.reason FROM employee_of_month_votes v
+             JOIN users n ON n.id = v.nominee_id JOIN users vt ON vt.id = v.voter_id
+            WHERE v.month = ${thisMonth} ORDER BY lower(n.name), lower(vt.name)`
+        )
+      : Promise.resolve({ rows: [] as { nominee: string; voter: string; reason: string }[] }),
+  ]);
+  const mine = myVote.rows[0];
+  const tally = new Map<string, { voter: string; reason: string }[]>();
+  for (const v of allVotes.rows) tally.set(v.nominee, [...(tally.get(v.nominee) ?? []), { voter: v.voter, reason: v.reason }]);
+  const ranked = [...tally.entries()].sort((a, b) => b[1].length - a[1].length || a[0].localeCompare(b[0], "en-GB"));
   const eventsByDay = new Map<string, CalendarEvent[]>();
   for (const e of upcoming.rows) eventsByDay.set(e.event_date, [...(eventsByDay.get(e.event_date) ?? []), e]);
   const comingUp = upcoming.rows.filter((e) => e.event_date >= today && e.event_date.slice(0, 7) === today.slice(0, 7)).slice(0, 4);
@@ -132,6 +152,51 @@ export default async function DashboardPage() {
           ) : (
             <p className="flex flex-1 items-center justify-center text-center text-ink-muted">Not chosen yet for {fmtMonth(today)}.</p>
           )}
+
+          <div className="flex flex-wrap items-center justify-center gap-2 border-t border-line pt-3">
+            {!winner && (
+              <FormDialog label={mine ? "Change my vote" : "Vote"} title={`Vote for Employee of the Month (${fmtMonth(today)})`} triggerClassName="btn-sm">
+                <form action={castVote} className="flex flex-col gap-3">
+                  <p className="text-sm text-ink-muted">Who do you think should be Employee of the Month? Only administrators can see the votes. You can change your vote until a winner is chosen.</p>
+                  <label className="flex flex-col gap-1 text-sm font-medium">Team member
+                    <select name="nominee" required defaultValue={mine?.nominee_id ?? ""} className="h-10 rounded border border-line bg-white px-3 font-normal">
+                      <option value="" disabled>Choose a team member</option>
+                      {colleagues.rows.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}
+                    </select>
+                  </label>
+                  <label className="flex flex-col gap-1 text-sm font-medium">Why (optional)
+                    <textarea name="reason" rows={3} maxLength={300} defaultValue={mine?.reason ?? ""} className="rounded border border-line bg-white px-3 py-2 font-normal" />
+                  </label>
+                  <button className="self-start btn-primary">Save my vote</button>
+                </form>
+              </FormDialog>
+            )}
+            {mine && !winner && (
+              <>
+                <span className="text-sm text-ink-muted">You voted for {mine.name}.</span>
+                <form action={withdrawVote}><button className="btn-sm">Withdraw vote</button></form>
+              </>
+            )}
+            {winner && <span className="text-sm text-ink-muted">Voting is closed for {fmtMonth(today)}.</span>}
+            {isAdmin && (
+              <FormDialog label={`Votes (${allVotes.rows.length})`} title={`Votes for ${fmtMonth(today)}`} triggerClassName="btn-sm">
+                {ranked.length === 0 ? (
+                  <p className="text-sm text-ink-muted">No votes yet this month.</p>
+                ) : (
+                  <ol className="flex flex-col gap-4">
+                    {ranked.map(([nominee, list]) => (
+                      <li key={nominee}>
+                        <p className="font-semibold">{nominee} <span className="font-normal text-ink-muted">({list.length} {list.length === 1 ? "vote" : "votes"})</span></p>
+                        <ul className="mt-1 flex flex-col gap-1 text-sm">
+                          {list.map((v) => <li key={v.voter}><span className="font-medium">{v.voter}</span>{v.reason ? `: ${v.reason}` : ""}</li>)}
+                        </ul>
+                      </li>
+                    ))}
+                  </ol>
+                )}
+              </FormDialog>
+            )}
+          </div>
         </div>
 
         <div className={box}>

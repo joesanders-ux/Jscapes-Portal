@@ -1,7 +1,7 @@
 "use server";
 import { revalidatePath } from "next/cache";
 import { db } from "@/lib/db";
-import { requireAdmin } from "@/lib/auth";
+import { requireAdmin, requireUser } from "@/lib/auth";
 import { EVENT_TYPES, type EventType } from "@/lib/events";
 import { isYmd } from "@/lib/dates";
 
@@ -91,5 +91,33 @@ export async function setEmployeeOfMonth(formData: FormData) {
 export async function clearEmployeeOfMonth() {
   await requireAdmin();
   await db().query("DELETE FROM employee_of_month WHERE month = date_trunc('month', now() AT TIME ZONE 'Europe/London')::date");
+  revalidatePath("/");
+}
+
+const THIS_MONTH = "date_trunc('month', now() AT TIME ZONE 'Europe/London')::date";
+
+/**
+ * Anyone signed in: vote for who should be Employee of the Month (one vote a month, changeable). The rules are checked
+ * here: the person voted for must be an active colleague, not yourself, and voting closes once a winner is chosen.
+ */
+export async function castVote(formData: FormData) {
+  const user = await requireUser();
+  const nominee = String(formData.get("nominee") ?? "");
+  if (!uuid(nominee) || nominee === user.id) return;
+  const reason = text(formData, "reason", 300);
+  await db().query(
+    `INSERT INTO employee_of_month_votes (month, voter_id, nominee_id, reason)
+     SELECT ${THIS_MONTH}, $1, u.id, $3 FROM users u
+      WHERE u.id = $2 AND u.active AND NOT EXISTS (SELECT 1 FROM employee_of_month WHERE month = ${THIS_MONTH})
+     ON CONFLICT (month, voter_id) DO UPDATE SET nominee_id = EXCLUDED.nominee_id, reason = EXCLUDED.reason, voted_at = now()`,
+    [user.id, nominee, reason]
+  );
+  revalidatePath("/");
+}
+
+/** Anyone signed in: take back their own vote for this month. */
+export async function withdrawVote() {
+  const user = await requireUser();
+  await db().query(`DELETE FROM employee_of_month_votes WHERE month = ${THIS_MONTH} AND voter_id = $1`, [user.id]);
   revalidatePath("/");
 }
