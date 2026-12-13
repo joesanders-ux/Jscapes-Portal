@@ -79,6 +79,15 @@ export async function submitEquipmentCheck(_prev: CheckState, fd: FormData): Pro
       for (const a of answers) {
         await client.query("INSERT INTO equipment_check_items (check_id, item_key, result, note) VALUES ($1, $2, $3, $4)", [check.rows[0].id, a.key, a.result, a.note]);
       }
+      // A check with anything not ticked means the equipment may be faulty: tell the other active admins straight away.
+      if (missed.length > 0) {
+        await client.query(
+          `INSERT INTO notifications (user_id, message, link, ref_id)
+           SELECT u.id, left($3::text || e.name || ' (' || $4::text || '). Not ticked: ' || $5::text || '.' || CASE WHEN $6::text <> '' THEN ' Notes: ' || $6::text ELSE '' END, 500), '/equipment', $1::uuid
+             FROM users u, equipment e WHERE e.id = $2::uuid AND u.active AND u.role = 'admin' AND u.id <> $7::uuid`,
+          [check.rows[0].id, equipmentId, "Possible fault found in a check: ", user.name, missed.join(", "), notes, user.id]
+        );
+      }
       // Every check keeps its own copy of the photos (each file has its own storage key).
       for (const img of photos) {
         const key = `${randomUUID()}.${img.contentType === "image/png" ? "png" : img.contentType === "image/webp" ? "webp" : "jpg"}`;
@@ -360,8 +369,8 @@ export async function reportFault(fd: FormData) {
   // One statement: the fault and the admin notifications are created together, or not at all.
   await db().query(
     `WITH f AS (INSERT INTO equipment_faults (equipment_id, description, reported_by) VALUES ($1, $2, $3) RETURNING id)
-     INSERT INTO notifications (user_id, message, link, ref_id)
-     SELECT u.id, $4, '/equipment', f.id FROM users u, f WHERE u.active AND u.role = 'admin' AND u.id <> $3`,
+     INSERT INTO notifications (user_id, message, link, ref_id, needs_action)
+     SELECT u.id, $4, '/equipment', f.id, true FROM users u, f WHERE u.active AND u.role = 'admin' AND u.id <> $3`,
     [id, description, user.id, `Fault reported: ${item.rows[0].name}`]
   );
   revalidatePath("/equipment");
@@ -378,7 +387,7 @@ export async function resolveFault(faultId: string, fd: FormData) {
     "UPDATE equipment_faults SET resolved_at = now(), resolved_by = $2, resolution_note = $3 WHERE id = $1 AND resolved_at IS NULL",
     [faultId, admin.id, note]
   );
-  await db().query("DELETE FROM notifications WHERE ref_id = $1", [faultId]);
+  await db().query("UPDATE notifications SET read_at = now() WHERE ref_id = $1 AND read_at IS NULL", [faultId]); // completed: they show a tick
   revalidatePath("/equipment");
   revalidatePath("/", "layout");
   redirect(res.rowCount ? `/equipment?done=faultfixed&n=${Date.now()}` : "/equipment?error=missing");

@@ -61,24 +61,7 @@ export async function EquipmentDashboard({ params, isAdmin, error, children }: {
         <Link href="/equipment?panel=check#panel" className="btn-primary min-h-11 w-full px-5 py-2.5 text-center">Complete a Check</Link>
         <Link href="/equipment?panel=equipment#panel" className="btn-outline min-h-11 w-full px-5 py-2.5 text-center">Log new equipment</Link>
         <Link href="/equipment?panel=fault#panel" className="btn-outline min-h-11 w-full px-5 py-2.5 text-center">Report faulty equipment</Link>
-      <details key={key} className="group relative">
-        <summary className="flex min-h-11 w-full cursor-pointer list-none items-center justify-center gap-2 btn-outline px-5 py-2.5 [&::-webkit-details-marker]:hidden">
-          Log spare part <span aria-hidden="true" className="inline-block transition-transform group-open:rotate-180">▾</span>
-        </summary>
-        <div className="absolute right-0 z-30 mt-1 max-h-72 w-72 max-w-[calc(100vw-2rem)] overflow-y-auto rounded border border-line bg-white p-1 shadow-lg">
-          {items.length === 0 ? (
-            <p className="p-3 text-sm text-ink-muted">No equipment has been added yet.</p>
-          ) : (
-            <ul>
-              {items.map((e) => (
-                <li key={e.id}>
-                  <Link href={`/equipment?panel=spare&item=${e.id}#panel`} className="block rounded px-3 py-2 text-sm hover:bg-brand-soft">{label(e)}</Link>
-                </li>
-              ))}
-            </ul>
-          )}
-        </div>
-      </details>
+        <Link href="/equipment?panel=spare#panel" className="btn-outline min-h-11 w-full px-5 py-2.5 text-center">Log spare part</Link>
       </div>
 
       {children}

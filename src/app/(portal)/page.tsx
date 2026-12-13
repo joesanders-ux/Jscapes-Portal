@@ -6,7 +6,8 @@ import { equipmentFormsDue } from "@/lib/equipment";
 import { CATEGORIES } from "@/lib/equipment-shared";
 import { availabilityReminder, pendingChangeRequestCount } from "@/lib/availability";
 import { hiddenShiftSummary, unreadNotifications } from "@/lib/shifts";
-import { markAllNotificationsRead, markNotificationRead } from "@/app/(portal)/notifications/actions";
+import { openNotification } from "@/app/(portal)/notifications/actions";
+import { CompletedTick } from "@/components/NotificationMenu";
 import { castVote, clearEmployeeOfMonth, createPost, deletePost, setEmployeeOfMonth, togglePin, withdrawVote } from "@/app/actions";
 import { EventBadge } from "@/components/EventBadge";
 import { FormDialog } from "@/components/FormDialog";
@@ -107,7 +108,9 @@ export default async function DashboardPage({ searchParams }: { searchParams: { 
       action: "Complete a check",
     });
   }
-  const attention = todos.length + notifications.length;
+  const openNotes = notifications.filter((n) => !n.completed);
+  const doneNotes = notifications.filter((n) => n.completed);
+  const attention = todos.length + openNotes.length;
 
   const box = "flex min-h-64 flex-col gap-3 rounded-lg border border-line bg-surface-raised p-4";
   const head = "flex flex-wrap items-center justify-between gap-2";
@@ -317,11 +320,8 @@ export default async function DashboardPage({ searchParams }: { searchParams: { 
         <div id="notices" className={`${box} ${attention > 0 ? "border-brand bg-brand-soft" : ""}`}>
           <div className={head}>
             <h2 className="text-lg font-semibold">Notifications{attention > 0 ? ` (${attention})` : ""}</h2>
-            {notifications.length > 1 && (
-              <form action={markAllNotificationsRead}><button className="btn-sm">Mark all as read</button></form>
-            )}
           </div>
-          {attention === 0 ? (
+          {attention === 0 && doneNotes.length === 0 ? (
             <p className="text-ink-muted">Nothing to do and no new notifications.</p>
           ) : (
             <div className="flex max-h-80 flex-col gap-4 overflow-y-auto">
@@ -338,15 +338,28 @@ export default async function DashboardPage({ searchParams }: { searchParams: { 
                   </ul>
                 </div>
               )}
-              {notifications.length > 0 && (
+              {openNotes.length > 0 && (
                 <div>
-                  <h3 className="mb-2 text-sm font-semibold">New ({notifications.length})</h3>
+                  <h3 className="mb-2 text-sm font-semibold">New ({openNotes.length})</h3>
                   <ul className="flex flex-col gap-3">
-                    {notifications.map((n) => (
+                    {openNotes.map((n) => (
                       <li key={n.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-line pt-2 text-sm first:border-t-0 first:pt-0">
                         <span>{n.message}</span>
-                        {n.link && <Link href={n.link} className="text-brand-text underline">View</Link>}
-                        <form action={markNotificationRead.bind(null, n.id)}><button className="btn-sm px-2 py-1 text-xs">Mark as read<span className="sr-only">: {n.message}</span></button></form>
+                        {/* There is no "mark as read": opening an ordinary notification completes it; one about a task completes when the task is done. */}
+                        {n.link && <form action={openNotification.bind(null, n.id)}><button className="text-brand-text underline">View<span className="sr-only">: {n.message}</span></button></form>}
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+              {doneNotes.length > 0 && (
+                <div>
+                  <h3 className="mb-2 text-sm font-semibold">Completed ({doneNotes.length})</h3>
+                  <ul className="flex flex-col gap-3">
+                    {doneNotes.map((n) => (
+                      <li key={n.id} className="flex items-start gap-2 border-t border-line pt-2 text-sm text-ink-muted first:border-t-0 first:pt-0">
+                        <CompletedTick />
+                        <span>{n.message} <span className="text-xs">(Completed)</span></span>
                       </li>
                     ))}
                   </ul>

@@ -86,8 +86,8 @@ export async function requestChange(fd: FormData) {
     );
     // Tell every active administrator (other than the person asking) straight away.
     await client.query(
-      `INSERT INTO notifications (user_id, message, link, ref_id)
-       SELECT id, $2, $3, $4 FROM users WHERE role = 'admin' AND active AND id <> $1`,
+      `INSERT INTO notifications (user_id, message, link, ref_id, needs_action)
+       SELECT id, $2, $3, $4, true FROM users WHERE role = 'admin' AND active AND id <> $1`,
       [
         user.id,
         `${user.name} asked to change their availability (${rangeLabel(from, to)}) to ${STATUS_META[status].label}.`,

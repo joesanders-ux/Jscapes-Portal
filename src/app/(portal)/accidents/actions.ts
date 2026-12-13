@@ -70,8 +70,8 @@ export async function submitAccidentReport(_prev: ReportState, fd: FormData): Pr
                                      form_version, reported_for, public_involved, property_damaged, damage_details, outcome)
        VALUES ($1::timestamp AT TIME ZONE 'Europe/London', $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $13, $14, $15, $16, $17, $18) RETURNING id
      )
-     INSERT INTO notifications (user_id, message, link, ref_id)
-     SELECT u.id, $12, '/accidents', r.id FROM users u, r WHERE u.active AND u.role = 'admin' AND u.id <> $11`,
+     INSERT INTO notifications (user_id, message, link, ref_id, needs_action)
+     SELECT u.id, $12, '/accidents', r.id, true FROM users u, r WHERE u.active AND u.role = 'admin' AND u.id <> $11`,
     [`${when}:00`, location, personName, personType, description, injured, injuryDetails, treatment, emergency, witnesses, user.id,
       `${injured ? "Accident with injury" : outcome === "damage_only" ? "Accident (damage only)" : "Near miss"} reported by ${user.name}: ${location}`.slice(0, 200),
       FORM_VERSION, reportedFor, publicInvolved, damaged, damageDetails, outcome]
@@ -137,7 +137,7 @@ export async function submitReview(reportId: string, _prev: ReviewState, fd: For
       await client.query("INSERT INTO accident_review_signatures (review_id, position, name, signature) VALUES ($1, $2, $3, $4)", [rv.rows[0].id, i, names[i], sigs[i]]);
     }
     await client.query("UPDATE accident_reports SET reviewed_at = now(), reviewed_by = $2 WHERE id = $1", [reportId, admin.id]);
-    await client.query("DELETE FROM notifications WHERE ref_id = $1", [reportId]);
+    await client.query("UPDATE notifications SET read_at = now() WHERE ref_id = $1 AND read_at IS NULL", [reportId]); // completed: they show a tick
     await client.query("COMMIT");
   } catch (err) {
     await client.query("ROLLBACK");

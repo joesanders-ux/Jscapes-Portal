@@ -2,15 +2,25 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
-import { markAllNotificationsRead, markNotificationRead } from "@/app/(portal)/notifications/actions";
+import { markNotificationRead } from "@/app/(portal)/notifications/actions";
 
-export type MenuNotification = { id: string; message: string; link: string | null; when: string };
+export type MenuNotification = { id: string; message: string; link: string | null; when: string; completed: boolean };
 
 /**
  * The bell at the top of the menu. The number beside it is the unread count (a number, never colour alone).
- * Pressing it opens a list of what the notifications are for; each one can be opened (which marks it read) or
- * marked as read. On phones the list drops down under the header; on desktop it opens beside the sidebar.
+ * Pressing it opens a list of what the notifications are for. There is no "mark as read": one about something to do
+ * gets a green tick when that is done, and any other gets one when it is opened. On phones the list drops down under the header; on desktop it opens beside the sidebar.
  */
+/** The green tick that marks something as completed. The word "Completed" is always there too, never colour alone. */
+export function CompletedTick() {
+  return (
+    <span className="mt-0.5 inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-brand text-brand-ink">
+      <svg aria-hidden="true" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="3.5" strokeLinecap="round" strokeLinejoin="round"><path d="m5 12 5 5 9-10" /></svg>
+      <span className="sr-only">Completed:</span>
+    </span>
+  );
+}
+
 export function NotificationMenu({ unread, notifications }: { unread: number; notifications: MenuNotification[] }) {
   const [open, setOpen] = useState(false);
   const pathname = usePathname();
@@ -40,7 +50,8 @@ export function NotificationMenu({ unread, notifications }: { unread: number; no
   }, [open]);
 
   const label = unread === 0 ? "Notifications: none unread" : `Notifications: ${unread} unread`;
-  const more = unread - notifications.length;
+  const open_ = notifications.filter((n) => !n.completed).length;
+  const more = unread - open_;
 
   return (
     // Not positioned on phones, so the list can span the whole header; positioned from lg up, where it hangs under the bell.
@@ -74,12 +85,7 @@ export function NotificationMenu({ unread, notifications }: { unread: number; no
           className="absolute inset-x-0 top-full z-50 max-h-[70vh] overflow-y-auto border-t border-white/15 bg-white text-ink shadow-[0_8px_16px_rgba(0,0,0,0.25)] lg:inset-x-auto lg:left-0 lg:top-full lg:mt-1 lg:w-96 lg:rounded-lg lg:border lg:border-line"
         >
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line px-4 py-3">
-            <h2 className="font-semibold">{unread === 0 ? "No new notifications" : `Notifications (${unread})`}</h2>
-            {unread > 1 && (
-              <form action={markAllNotificationsRead}>
-                <button className="btn-sm">Mark all as read</button>
-              </form>
-            )}
+            <h2 className="font-semibold">{unread === 0 ? "Nothing open" : `Notifications (${unread} open)`}</h2>
           </div>
 
           {notifications.length === 0 ? (
@@ -87,23 +93,19 @@ export function NotificationMenu({ unread, notifications }: { unread: number; no
           ) : (
             <ul>
               {notifications.map((n) => (
-                <li key={n.id} className="flex items-start justify-between gap-3 border-b border-line px-4 py-3 last:border-0">
+                <li key={n.id} className="flex items-start gap-3 border-b border-line px-4 py-3 last:border-0">
+                  {n.completed && <CompletedTick />}
                   <div className="min-w-0 text-sm">
-                    {n.link ? (
-                      // Opening it marks it read. The page change closes the list.
+                    {n.link && !n.completed ? (
+                      // Opening an ordinary notification completes it. The page change closes the list.
                       <Link href={n.link} onClick={() => void markNotificationRead(n.id)} className="font-medium text-brand-text underline">
                         {n.message}
                       </Link>
                     ) : (
-                      <p className="font-medium">{n.message}</p>
+                      <p className={n.completed ? "text-ink-muted" : "font-medium"}>{n.message}</p>
                     )}
-                    <p className="mt-0.5 text-xs text-ink-muted">{n.when}</p>
+                    <p className="mt-0.5 text-xs text-ink-muted">{n.completed ? "Completed. " : ""}{n.when}</p>
                   </div>
-                  <form action={markNotificationRead.bind(null, n.id)} className="shrink-0">
-                    <button className="btn-sm px-2.5 py-1 text-xs">
-                      Mark read<span className="sr-only">: {n.message}</span>
-                    </button>
-                  </form>
                 </li>
               ))}
             </ul>

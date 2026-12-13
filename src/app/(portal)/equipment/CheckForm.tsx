@@ -15,6 +15,8 @@ const field = "rounded border border-line bg-white px-3 py-2 font-normal";
  */
 function EquipmentPicker({ equipment, selected, setSelected }: { equipment: EquipmentOption[]; selected: string[]; setSelected: (ids: string[]) => void }) {
   const [open, setOpen] = useState(false);
+  const [q, setQ] = useState("");
+  const shown = equipment.filter((e) => e.label.toLowerCase().includes(q.trim().toLowerCase()));
   const names = equipment.filter((e) => selected.includes(e.id)).map((e) => e.label);
   const summary = names.length === 0 ? "Choose equipment" : names.length <= 2 ? names.join(", ") : `${names.length} pieces of equipment selected`;
   const toggle = (id: string) => setSelected(selected.includes(id) ? selected.filter((x) => x !== id) : [...selected, id]);
@@ -24,13 +26,13 @@ function EquipmentPicker({ equipment, selected, setSelected }: { equipment: Equi
       onBlur={(ev) => { if (!ev.currentTarget.contains(ev.relatedTarget as Node | null)) setOpen(false); }}
       onKeyDown={(ev) => { if (ev.key === "Escape") setOpen(false); }}
     >
-      <span id="equipment-label" className="text-sm font-medium">Equipment (choose one or more)</span>
+      <span id="equipment-label" className="text-sm font-medium">Equipment (search and choose one or more)</span>
       <button
         type="button"
         aria-haspopup="true"
         aria-expanded={open}
         aria-labelledby="equipment-label equipment-summary"
-        onClick={() => setOpen((o) => !o)}
+        onClick={() => { setQ(""); setOpen((o) => !o); }}
         className={`${field} flex min-h-11 w-full items-center justify-between gap-2 text-left`}
       >
         <span id="equipment-summary" className={names.length === 0 ? "text-ink-muted" : ""}>{summary}</span>
@@ -38,16 +40,31 @@ function EquipmentPicker({ equipment, selected, setSelected }: { equipment: Equi
       </button>
       {open && (
         <div className="absolute left-0 right-0 top-full z-30 mt-1 max-h-72 overflow-y-auto rounded border border-line bg-white shadow-lg">
+          <div className="border-b border-line p-2">
+            <label className="sr-only" htmlFor="equipment-search">Search equipment</label>
+            <input
+              id="equipment-search"
+              type="search"
+              value={q}
+              onChange={(e) => setQ(e.target.value)}
+              onKeyDown={(e) => { if (e.key === "Enter") e.preventDefault(); }}
+              placeholder="Search by name, brand or model"
+              autoComplete="off"
+              autoFocus
+              className={`${field} w-full`}
+            />
+          </div>
           <div className="flex gap-2 border-b border-line p-2">
-            <button type="button" onClick={() => setSelected(equipment.map((e) => e.id))} className="btn-sm">Select all</button>
+            <button type="button" onClick={() => setSelected(Array.from(new Set([...selected, ...shown.map((e) => e.id)])))} className="btn-sm">{q.trim() ? "Select shown" : "Select all"}</button>
             <button type="button" onClick={() => setSelected([])} className="btn-sm">Clear</button>
             <button type="button" onClick={() => setOpen(false)} className="btn-sm ml-auto">Done</button>
           </div>
+          {shown.length === 0 && <p className="px-3 py-3 text-sm text-ink-muted" role="status">No equipment matches &ldquo;{q}&rdquo;.</p>}
           <ul>
-            {equipment.map((e) => (
+            {shown.map((e) => (
               <li key={e.id}>
                 <label className="flex min-h-11 cursor-pointer items-center gap-3 px-3 py-2 hover:bg-brand-soft">
-                  <input type="checkbox" name="equipment" value={e.id} checked={selected.includes(e.id)} onChange={() => toggle(e.id)} className="h-5 w-5 shrink-0 accent-brand-text" />
+                  <input type="checkbox" value={e.id} checked={selected.includes(e.id)} onChange={() => toggle(e.id)} className="h-5 w-5 shrink-0 accent-brand-text" />
                   <span>{e.label}</span>
                 </label>
               </li>
@@ -55,8 +72,8 @@ function EquipmentPicker({ equipment, selected, setSelected }: { equipment: Equi
           </ul>
         </div>
       )}
-      {/* Ticked items must still be submitted when the list is closed, so they are sent as hidden fields then. */}
-      {!open && selected.map((id) => <input key={id} type="hidden" name="equipment" value={id} />)}
+      {/* The ticked items are always sent as hidden fields, so a search that hides some of them never drops them. */}
+      {selected.map((id) => <input key={id} type="hidden" name="equipment" value={id} />)}
       {/* Not shown: only there so the browser asks for a choice when nothing is ticked. */}
       <input tabIndex={-1} aria-hidden="true" required value={selected.length > 0 ? "chosen" : ""} onChange={() => {}} className="pointer-events-none -mt-1 h-0 w-0 opacity-0" />
     </div>

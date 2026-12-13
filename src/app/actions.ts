@@ -85,7 +85,7 @@ export async function setEmployeeOfMonth(formData: FormData) {
     [id, message, feedback, admin.id]
   );
   // Voting is closed now, so the "someone voted" notifications are cleared.
-  await db().query("DELETE FROM notifications WHERE link = '/#employee-of-month'");
+  await db().query("UPDATE notifications SET read_at = now() WHERE link = '/#employee-of-month' AND read_at IS NULL");
   revalidatePath("/", "layout");
 }
 
@@ -120,8 +120,8 @@ export async function castVote(formData: FormData) {
      ), gone AS (
        DELETE FROM notifications WHERE ref_id = $1 AND link = '/#employee-of-month' AND EXISTS (SELECT 1 FROM v)
      )
-     INSERT INTO notifications (user_id, message, link, ref_id)
-     SELECT a.id, left($4 || ' voted for ' || n.name || ' for Employee of the Month', 200), '/#employee-of-month', $1
+     INSERT INTO notifications (user_id, message, link, ref_id, needs_action)
+     SELECT a.id, left($4 || ' voted for ' || n.name || ' for Employee of the Month', 200), '/#employee-of-month', $1, true
        FROM v JOIN users n ON n.id = v.nominee_id, users a
       WHERE a.active AND a.role = 'admin' AND a.id <> $1`,
     [user.id, nominee, reason, user.name]

@@ -10,6 +10,6 @@ export default async function PortalLayout({ children }: { children: React.React
   const [unread, list] = await Promise.all([unreadNotificationCount(user.id), unreadNotifications(user.id)]);
   // Pre-formatted here (UK time) so the browser only has to show it.
   const fmt = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: "Europe/London" });
-  const notifications = list.map((n) => ({ id: n.id, message: n.message, link: n.link, when: fmt.format(n.created_at) }));
+  const notifications = list.map((n) => ({ id: n.id, message: n.message, link: n.link, when: fmt.format(n.created_at), completed: n.completed }));
   return <PortalShell user={user} unread={unread} notifications={notifications}>{children}</PortalShell>;
 }
