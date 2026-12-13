@@ -42,7 +42,7 @@ export function Nav({ user, unread, notifications }: { user: SessionUser; unread
           <NotificationMenu unread={unread} notifications={notifications} />
           <MobileMenu links={links} userLabel={userLabel} footerLink={settings}>
             <form action={signOut}>
-              <button className="w-full rounded-full border border-white/60 px-3 py-2.5 font-medium hover:bg-white/10">Sign out</button>
+              <button className="w-full rounded-lg border border-white/40 px-3 py-2.5 font-medium hover:bg-white/10">Sign out</button>
             </form>
           </MobileMenu>
           </div>
