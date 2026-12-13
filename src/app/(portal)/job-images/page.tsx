@@ -160,9 +160,9 @@ export default async function JobImagesPage({ searchParams }: { searchParams: { 
             <button className={btn}>Search</button>
             {q && <Link className={btn} href={link({ q: "", week })}>Clear search</Link>}
           </form>
-          <nav aria-label="Layout" className="flex gap-2">
-            <Link className={`${btn} ${view === "folders" ? "border-brand font-semibold" : ""}`} href={link({ view: "folders" })} aria-current={view === "folders" ? "page" : undefined}>Folders</Link>
-            <Link className={`${btn} ${view === "list" ? "border-brand font-semibold" : ""}`} href={link({ view: "list" })} aria-current={view === "list" ? "page" : undefined}>List</Link>
+          <nav aria-label="Layout" className="seg">
+            <Link className="seg-item" href={link({ view: "folders" })} aria-current={view === "folders" ? "page" : undefined}>Folders</Link>
+            <Link className="seg-item" href={link({ view: "list" })} aria-current={view === "list" ? "page" : undefined}>List</Link>
           </nav>
         </div>
       </div>

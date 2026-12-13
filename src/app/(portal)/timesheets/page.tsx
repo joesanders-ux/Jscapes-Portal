@@ -82,10 +82,10 @@ export default async function TimesheetsPage({ searchParams }: { searchParams: S
         <Link className={btn} href={link(period.current)}>{period.view === "custom" ? "Reset" : "This " + period.view}</Link>
         <Link className={btn} href={link(period.next)} aria-label="Next period">Next</Link>
         <span className="mx-2 font-medium" aria-live="polite">{period.title}</span>
-        <span className="ml-auto flex flex-wrap gap-2">
-          <Link className={`${btn} ${period.view === "week" ? "border-brand font-semibold" : ""}`} href={link(`view=week&date=${period.view === "custom" ? period.from : period.anchor}`)} aria-current={period.view === "week" ? "page" : undefined}>Week</Link>
-          <Link className={`${btn} ${period.view === "month" ? "border-brand font-semibold" : ""}`} href={link(`view=month&date=${period.view === "custom" ? period.from : period.anchor}`)} aria-current={period.view === "month" ? "page" : undefined}>Month</Link>
-          <Link className={`${btn} ${period.view === "custom" ? "border-brand font-semibold" : ""}`} href={link(`view=custom&from=${period.from}&to=${period.to}`)} aria-current={period.view === "custom" ? "page" : undefined}>Custom range</Link>
+        <span className="seg ml-auto">
+          <Link className="seg-item" href={link(`view=week&date=${period.view === "custom" ? period.from : period.anchor}`)} aria-current={period.view === "week" ? "page" : undefined}>Week</Link>
+          <Link className="seg-item" href={link(`view=month&date=${period.view === "custom" ? period.from : period.anchor}`)} aria-current={period.view === "month" ? "page" : undefined}>Month</Link>
+          <Link className="seg-item" href={link(`view=custom&from=${period.from}&to=${period.to}`)} aria-current={period.view === "custom" ? "page" : undefined}>Custom range</Link>
         </span>
       </div>
 

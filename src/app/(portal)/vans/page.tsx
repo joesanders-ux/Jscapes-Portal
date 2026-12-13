@@ -51,7 +51,7 @@ export default async function VansPage({ searchParams }: { searchParams: Search 
       <h1 className="text-2xl font-semibold">Van Compliance</h1>
 
       {isAdmin && (
-        <nav aria-label="Van compliance sections" className="flex gap-2 overflow-x-auto border-b border-line">
+        <nav aria-label="Van compliance sections" className="seg">
           {[
             { id: "check", label: "Submit a check" },
             { id: "records", label: "Records" },
@@ -61,7 +61,7 @@ export default async function VansPage({ searchParams }: { searchParams: Search 
               key={t.id}
               href={`/vans?tab=${t.id}`}
               aria-current={tab === t.id ? "page" : undefined}
-              className={`whitespace-nowrap border-b-4 px-4 py-2 text-sm font-medium ${tab === t.id ? "border-brand text-ink" : "border-transparent text-ink-muted hover:text-ink"}`}
+              className="seg-item"
             >
               {t.label}
             </Link>

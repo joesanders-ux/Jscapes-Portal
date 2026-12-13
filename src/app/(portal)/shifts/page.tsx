@@ -49,13 +49,13 @@ export default async function ShiftsPage({ searchParams }: { searchParams: Searc
       <h1 className="text-2xl font-semibold">Shifts</h1>
 
       {isAdmin && (
-        <nav aria-label="Shifts sections" className="flex gap-2 overflow-x-auto border-b border-line">
+        <nav aria-label="Shifts sections" className="seg">
           {tabs.map((t) => (
             <Link
               key={t.id}
               href={`/shifts?tab=${t.id}`}
               aria-current={tab === t.id ? "page" : undefined}
-              className={`whitespace-nowrap border-b-4 px-4 py-2 text-sm font-medium ${tab === t.id ? "border-brand text-ink" : "border-transparent text-ink-muted hover:text-ink"}`}
+              className="seg-item"
             >
               {t.label}
             </Link>
@@ -92,9 +92,9 @@ function CalendarNav({ tab, view, anchor, today, title, weekOnly }: { tab: strin
       <Link className={btn} href={href(view, next)} aria-label="Next period">Next</Link>
       <span className="mx-2 font-medium" aria-live="polite">{title}</span>
       {!weekOnly && (
-        <span className="ml-auto flex gap-2">
-          <Link className={`${btn} ${view === "week" ? "border-brand font-semibold" : ""}`} href={href("week", anchor)} aria-current={view === "week" ? "page" : undefined}>Week</Link>
-          <Link className={`${btn} ${view === "month" ? "border-brand font-semibold" : ""}`} href={href("month", anchor)} aria-current={view === "month" ? "page" : undefined}>Month</Link>
+        <span className="seg ml-auto">
+          <Link className="seg-item" href={href("week", anchor)} aria-current={view === "week" ? "page" : undefined}>Week</Link>
+          <Link className="seg-item" href={href("month", anchor)} aria-current={view === "month" ? "page" : undefined}>Month</Link>
         </span>
       )}
     </div>

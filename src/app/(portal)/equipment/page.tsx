@@ -80,14 +80,14 @@ export default async function EquipmentPage({ searchParams }: { searchParams: Se
         {done && <p role="status" className="rounded border border-brand bg-brand-soft p-3 text-sm">{done}</p>}
       </EquipmentDashboard>
 
-      <div className="flex flex-wrap items-end justify-between gap-x-4 gap-y-2 border-b border-line">
-        <nav aria-label="Equipment maintenance sections" className="flex gap-2 overflow-x-auto">
+      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+        <nav aria-label="Equipment maintenance sections" className="seg">
           {TABS.map((t) => (
             <Link
               key={t.id}
               href={`/equipment?tab=${t.id}`}
               aria-current={tab === t.id ? "page" : undefined}
-              className={`whitespace-nowrap border-b-4 px-4 py-2 text-sm font-medium ${tab === t.id ? "border-brand text-ink" : "border-transparent text-ink-muted hover:text-ink"}`}
+              className="seg-item"
             >
               {t.label}
             </Link>

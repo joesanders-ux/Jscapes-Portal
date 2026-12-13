@@ -75,13 +75,13 @@ export default async function AvailabilityPage({ searchParams }: { searchParams:
     <div className="flex flex-col gap-6">
       <h1 className="text-2xl font-semibold">Availability</h1>
 
-      <nav aria-label="Availability sections" className="relative flex gap-2 overflow-x-auto border-b border-line">
+      <nav aria-label="Availability sections" className="seg relative">
         {tabs.map((t) => (
           <Link
             key={t.id}
             href={`/availability?tab=${t.id}`}
             aria-current={tab === t.id ? "page" : undefined}
-            className={`whitespace-nowrap border-b-4 px-4 py-2 text-sm font-medium ${tab === t.id ? "border-brand text-ink" : "border-transparent text-ink-muted hover:text-ink"}`}
+            className="seg-item"
           >
             {t.label}
             {t.id === "requests" && pending > 0 && <span className="ml-2 rounded-full bg-warn px-2 py-0.5 text-xs font-bold text-white">{pending}<span className="sr-only"> waiting</span></span>}
