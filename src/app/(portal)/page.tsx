@@ -11,7 +11,7 @@ import { castVote, clearEmployeeOfMonth, createPost, deletePost, setEmployeeOfMo
 import { EventBadge } from "@/components/EventBadge";
 import { FormDialog } from "@/components/FormDialog";
 import { EVENT_META, EVENT_TYPES, fmtTime, type CalendarEvent } from "@/lib/events";
-import { addDays, addMonths, fmtDayNum, fmtLong, fmtMonth, fmtWeekday, monthGridDays, startOfMonth, todayLondon } from "@/lib/dates";
+import { addDays, addMonths, fmtDayNum, fmtLong, fmtMonth, fmtWeekday, monthGridDays, startOfMonth, startOfWeek, todayLondon } from "@/lib/dates";
 
 type Post = { id: string; title: string; body: string; pinned: boolean; created_at: Date; author: string | null };
 
@@ -66,6 +66,13 @@ export default async function DashboardPage({ searchParams }: { searchParams: { 
         )
       : Promise.resolve({ rows: [] as { nominee: string; voter: string; reason: string }[] }),
   ]);
+  // Enquiries received (the same figures as the Manager Dashboard): this week so far, and this month so far.
+  const weekStart = startOfWeek(today);
+  const enq = (await db().query<{ week: number | null; month: number | null; recorded: number }>(
+    `SELECT sum(count) FILTER (WHERE day >= $1)::int AS week, sum(count)::int AS month, count(*)::int AS recorded
+       FROM manager_metric_days WHERE metric = 'enquiries' AND day BETWEEN $2 AND $3`,
+    [weekStart, startOfMonth(today), today]
+  )).rows[0];
   const mine = myVote.rows[0];
   const tally = new Map<string, { voter: string; reason: string }[]>();
   for (const v of allVotes.rows) tally.set(v.nominee, [...(tally.get(v.nominee) ?? []), { voter: v.voter, reason: v.reason }]);
@@ -352,16 +359,18 @@ export default async function DashboardPage({ searchParams }: { searchParams: { 
 
       <section aria-labelledby="metrics" className="grid gap-4 sm:grid-cols-2">
         <h2 id="metrics" className="sr-only">This week</h2>
-        {/* Both tiles stay placeholders until the ServiceM8 data source is confirmed. */}
+        {/* The visits tile stays a placeholder until the ServiceM8 data source is confirmed. */}
         <div className="rounded-lg border border-dashed border-line bg-surface-raised p-4">
           <p className="text-sm text-ink-muted">Visits scheduled this week (whole team)</p>
           <p className="mt-1 text-lg font-medium">Not connected</p>
           <p className="text-sm text-ink-muted">Waiting for the ServiceM8 data decision.</p>
         </div>
-        <div className="rounded-lg border border-dashed border-line bg-surface-raised p-4">
-          <p className="text-sm text-ink-muted">Job tickets</p>
-          <p className="mt-1 text-lg font-medium">Not connected</p>
-          <p className="text-sm text-ink-muted">Waiting for the ServiceM8 data decision.</p>
+        <div className="rounded-lg border border-line bg-surface-raised p-4">
+          <p className="text-sm text-ink-muted">Enquiries received this week</p>
+          <p className="mt-1 text-3xl font-semibold leading-none">{enq.recorded > 0 ? (enq.week ?? 0) : "–"}</p>
+          <p className="mt-1 text-sm text-ink-muted">
+            {enq.recorded > 0 ? `${enq.month ?? 0} so far in ${fmtMonth(today)}` : "Nothing recorded yet this month."}
+          </p>
         </div>
       </section>
 
