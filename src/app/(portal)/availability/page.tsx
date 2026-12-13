@@ -111,9 +111,9 @@ function CalendarNav({ tab, view, anchor, today, title }: { tab: string; view: "
       <Link className={btn} href={href(view, today)}>Today</Link>
       <Link className={btn} href={href(view, next)} aria-label="Next period">Next</Link>
       <span className="mx-2 font-medium" aria-live="polite">{title}</span>
-      <span className="ml-auto flex gap-2">
-        <Link className={`${btn} ${view === "week" ? "border-brand font-semibold" : ""}`} href={href("week", anchor)} aria-current={view === "week" ? "page" : undefined}>Week</Link>
-        <Link className={`${btn} ${view === "month" ? "border-brand font-semibold" : ""}`} href={href("month", anchor)} aria-current={view === "month" ? "page" : undefined}>Month</Link>
+      <span className="seg ml-auto">
+        <Link className="seg-item" href={href("week", anchor)} aria-current={view === "week" ? "page" : undefined}>Week</Link>
+        <Link className="seg-item" href={href("month", anchor)} aria-current={view === "month" ? "page" : undefined}>Month</Link>
       </span>
     </div>
   );

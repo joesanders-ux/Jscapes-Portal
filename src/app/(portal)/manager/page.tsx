@@ -88,9 +88,11 @@ export default async function ManagerPage({ searchParams }: { searchParams: Sear
           </FormDialog>
         </div>
         <nav aria-label="Period" className="flex flex-wrap items-center gap-2">
-          {(Object.keys(RANGES) as (keyof typeof RANGES)[]).map((r) => (
-            <Link key={r} href={`/manager?range=${r}`} aria-current={r === range ? "page" : undefined} className={`btn-sm ${r === range ? "border-brand font-semibold" : ""}`}>{RANGES[r]}</Link>
-          ))}
+          <span className="seg">
+            {(Object.keys(RANGES) as (keyof typeof RANGES)[]).map((r) => (
+              <Link key={r} href={`/manager?range=${r}`} aria-current={r === range ? "page" : undefined} className="seg-item">{RANGES[r]}</Link>
+            ))}
+          </span>
           <span className="ml-2 text-sm text-ink-muted">{period.title}</span>
         </nav>
       </div>
