@@ -76,18 +76,6 @@ body { background: var(--surface); color: var(--ink); font-family: var(--font-sa
   }
 }
 
-/* LOADING SCREEN: the round shovel badge pulses (see src/components/LoadingScreen.tsx). Appears after a short delay so fast pages never flash it. */
-.loading-screen { animation: loading-in 0.2s ease 0.25s both; }
-.loading-shovel { animation: shovel-pulse 1.4s ease-in-out infinite; }
-@keyframes loading-in { from { opacity: 0; } to { opacity: 1; } }
-@keyframes shovel-pulse {
-  0%, 100% { transform: scale(0.94); opacity: 0.85; }
-  50% { transform: scale(1.04); opacity: 1; }
-}
-@media (prefers-reduced-motion: reduce) {
-  .loading-shovel { animation: none; }
-}
-
 /* POP-UP FORMS: modal <dialog> with the page dimmed behind it (see src/components/FormDialog.tsx). */
 .app-dialog {
   margin: auto; padding: 0; border: 1px solid var(--line); border-radius: 0.75rem;
