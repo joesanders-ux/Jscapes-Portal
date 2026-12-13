@@ -11,11 +11,11 @@ import { castVote, clearEmployeeOfMonth, createPost, deletePost, setEmployeeOfMo
 import { EventBadge } from "@/components/EventBadge";
 import { FormDialog } from "@/components/FormDialog";
 import { EVENT_META, EVENT_TYPES, fmtTime, type CalendarEvent } from "@/lib/events";
-import { addDays, fmtDayNum, fmtLong, fmtMonth, fmtWeekday, monthGridDays, todayLondon } from "@/lib/dates";
+import { addDays, addMonths, fmtDayNum, fmtLong, fmtMonth, fmtWeekday, monthGridDays, startOfMonth, todayLondon } from "@/lib/dates";
 
 type Post = { id: string; title: string; body: string; pinned: boolean; created_at: Date; author: string | null };
 
-export default async function DashboardPage() {
+export default async function DashboardPage({ searchParams }: { searchParams: { cal?: string } }) {
   const user = await requireUser();
   const { rows } = await db().query<Post>(
     `SELECT b.id, b.title, b.body, b.pinned, b.created_at, u.name AS author
@@ -26,7 +26,11 @@ export default async function DashboardPage() {
   // The first word of their name, so "Sam Staff" is greeted as "Sam". Falls back to the whole name.
   const firstName = user.name.trim().split(/\s+/)[0] || user.name;
   const today = todayLondon();
-  const monthDays = monthGridDays(today);
+  // The Calendar box shows the current month unless ?cal=YYYY-MM asks for another (the Previous / Next links).
+  const calParam = /^(20\d\d)-(0[1-9]|1[0-2])$/.test(searchParams.cal ?? "") ? `${searchParams.cal}-01` : startOfMonth(today);
+  const viewMonth = calParam.slice(0, 7);
+  const isCurrentMonth = viewMonth === today.slice(0, 7);
+  const monthDays = monthGridDays(calParam);
   const [vanStatus, equipmentForms, reminder, pendingRequests, notifications, hiddenShifts, upcoming, eom, staffList] = await Promise.all([
     monthlyVanStatus(),
     equipmentFormsDue(),
@@ -68,7 +72,8 @@ export default async function DashboardPage() {
   const ranked = [...tally.entries()].sort((a, b) => b[1].length - a[1].length || a[0].localeCompare(b[0], "en-GB"));
   const eventsByDay = new Map<string, CalendarEvent[]>();
   for (const e of upcoming.rows) eventsByDay.set(e.event_date, [...(eventsByDay.get(e.event_date) ?? []), e]);
-  const comingUp = upcoming.rows.filter((e) => e.event_date >= today && e.event_date.slice(0, 7) === today.slice(0, 7)).slice(0, 4);
+  // Coming up: the rest of this month; or, when looking at another month, that month's events.
+  const comingUp = upcoming.rows.filter((e) => e.event_date.slice(0, 7) === viewMonth && (!isCurrentMonth || e.event_date >= today)).slice(0, isCurrentMonth ? 4 : 6);
 
   // To do items (they used to be banners across the top). Each is a line of text with one link, shown in the Notifications box.
   type Todo = { id: string; text: string; href: string; action: string };
@@ -110,7 +115,7 @@ export default async function DashboardPage() {
 
       {/* The four main boxes: Employee of the Month, Calendar, Team bulletin and Notifications. */}
       <section aria-label="Main boxes" className="grid items-stretch gap-4 md:grid-cols-2">
-        <div className={box}>
+        <div id="employee-of-month" className={`${box} scroll-mt-4`}>
           <div className={head}>
             <h2 className="text-lg font-semibold">Employee of the Month</h2>
             {isAdmin && (
@@ -199,18 +204,27 @@ export default async function DashboardPage() {
           </div>
         </div>
 
-        <div className={box}>
+        <div id="calendar" className={`${box} scroll-mt-4`}>
           <div className={head}>
             <h2 className="text-lg font-semibold">Calendar</h2>
-            <span className="text-sm font-semibold text-ink-muted">{fmtMonth(today)}</span>
+            <nav aria-label="Choose a month" className="flex items-center gap-2">
+              <Link href={`/?cal=${addMonths(calParam, -1).slice(0, 7)}#calendar`} scroll={false} className="btn-sm h-8 w-8 p-0">
+                <span aria-hidden="true">‹</span><span className="sr-only">Previous month</span>
+              </Link>
+              <span className="min-w-[8.5rem] text-center text-sm font-semibold" aria-live="polite">{fmtMonth(calParam)}</span>
+              <Link href={`/?cal=${addMonths(calParam, 1).slice(0, 7)}#calendar`} scroll={false} className="btn-sm h-8 w-8 p-0">
+                <span aria-hidden="true">›</span><span className="sr-only">Next month</span>
+              </Link>
+              {!isCurrentMonth && <Link href="/#calendar" scroll={false} className="btn-sm">This month</Link>}
+            </nav>
           </div>
-          <div role="group" aria-label={`Calendar for ${fmtMonth(today)}`} className="overflow-hidden rounded border border-line">
+          <div role="group" aria-label={`Calendar for ${fmtMonth(calParam)}`} className="overflow-hidden rounded border border-line">
             <div className="grid grid-cols-7 border-b border-line bg-brand-soft text-center text-xs font-semibold">
               {monthDays.slice(0, 7).map((d) => <div key={d} className="py-1">{fmtWeekday(d)}</div>)}
             </div>
             <div className="grid grid-cols-7">
               {monthDays.map((d) => {
-                const inMonth = d.slice(0, 7) === today.slice(0, 7);
+                const inMonth = d.slice(0, 7) === viewMonth;
                 const evs = eventsByDay.get(d) ?? [];
                 return (
                   <div key={d} className={`min-h-11 border-b border-r border-line p-1 text-xs ${inMonth ? "" : "bg-surface text-ink-muted"} ${d === today ? "ring-2 ring-inset ring-brand" : ""}`}>

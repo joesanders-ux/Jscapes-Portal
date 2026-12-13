@@ -84,7 +84,9 @@ export async function setEmployeeOfMonth(formData: FormData) {
        SET user_id = EXCLUDED.user_id, name = EXCLUDED.name, message = EXCLUDED.message, feedback = EXCLUDED.feedback, set_by = EXCLUDED.set_by, set_at = now()`,
     [id, message, feedback, admin.id]
   );
-  revalidatePath("/");
+  // Voting is closed now, so the "someone voted" notifications are cleared.
+  await db().query("DELETE FROM notifications WHERE link = '/#employee-of-month'");
+  revalidatePath("/", "layout");
 }
 
 /** Admin: take this month's Employee of the Month off the dashboard. */
@@ -105,19 +107,32 @@ export async function castVote(formData: FormData) {
   const nominee = String(formData.get("nominee") ?? "");
   if (!uuid(nominee) || nominee === user.id) return;
   const reason = text(formData, "reason", 300);
+  // One statement: the vote and the admins' notification are saved together. A changed vote replaces the voter's earlier
+  // notification (ref_id is the voter) so changing your mind does not pile up notifications. Nothing is sent when the
+  // vote is refused (not an active colleague, or the winner is already chosen).
   await db().query(
-    `INSERT INTO employee_of_month_votes (month, voter_id, nominee_id, reason)
-     SELECT ${THIS_MONTH}, $1, u.id, $3 FROM users u
-      WHERE u.id = $2 AND u.active AND NOT EXISTS (SELECT 1 FROM employee_of_month WHERE month = ${THIS_MONTH})
-     ON CONFLICT (month, voter_id) DO UPDATE SET nominee_id = EXCLUDED.nominee_id, reason = EXCLUDED.reason, voted_at = now()`,
-    [user.id, nominee, reason]
+    `WITH v AS (
+       INSERT INTO employee_of_month_votes (month, voter_id, nominee_id, reason)
+       SELECT ${THIS_MONTH}, $1, u.id, $3 FROM users u
+        WHERE u.id = $2 AND u.active AND NOT EXISTS (SELECT 1 FROM employee_of_month WHERE month = ${THIS_MONTH})
+       ON CONFLICT (month, voter_id) DO UPDATE SET nominee_id = EXCLUDED.nominee_id, reason = EXCLUDED.reason, voted_at = now()
+       RETURNING nominee_id
+     ), gone AS (
+       DELETE FROM notifications WHERE ref_id = $1 AND link = '/#employee-of-month' AND EXISTS (SELECT 1 FROM v)
+     )
+     INSERT INTO notifications (user_id, message, link, ref_id)
+     SELECT a.id, left($4 || ' voted for ' || n.name || ' for Employee of the Month', 200), '/#employee-of-month', $1
+       FROM v JOIN users n ON n.id = v.nominee_id, users a
+      WHERE a.active AND a.role = 'admin' AND a.id <> $1`,
+    [user.id, nominee, reason, user.name]
   );
-  revalidatePath("/");
+  revalidatePath("/", "layout");
 }
 
 /** Anyone signed in: take back their own vote for this month. */
 export async function withdrawVote() {
   const user = await requireUser();
   await db().query(`DELETE FROM employee_of_month_votes WHERE month = ${THIS_MONTH} AND voter_id = $1`, [user.id]);
-  revalidatePath("/");
+  await db().query("DELETE FROM notifications WHERE ref_id = $1 AND link = '/#employee-of-month'", [user.id]);
+  revalidatePath("/", "layout");
 }
