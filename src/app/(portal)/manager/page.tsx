@@ -5,7 +5,7 @@ import { requireUser } from "@/lib/auth";
 import { FormDialog } from "@/components/FormDialog";
 import { addDays, fmtShort, startOfWeek, todayLondon } from "@/lib/dates";
 import { METRIC_KEYS, METRICS, RANGES, changeText, isRange, periodFor, type Metric } from "@/lib/manager-shared";
-import { ghlConfigured, metricSource, serviceM8Configured, syncGhl, syncServiceM8 } from "@/lib/manager";
+import { enquiriesConfigured, ghlConfigured, metricSource, serviceM8Configured, syncGhl, syncGhlEnquiries, syncServiceM8 } from "@/lib/manager";
 import { saveFigures, syncNow } from "./actions";
 
 type Search = { range?: string; done?: string; error?: string; open?: string };
@@ -29,6 +29,7 @@ export default async function ManagerPage({ searchParams }: { searchParams: Sear
   const range = isRange(searchParams.range) ? searchParams.range : "month";
   const period = periodFor(range, today);
   const ghl = ghlConfigured();
+  const enq = enquiriesConfigured();
   const sm8 = serviceM8Configured();
 
   // Each connected source is asked again when it was last asked over an hour ago (a failed attempt counts, so a problem does not slow every view).
@@ -36,7 +37,7 @@ export default async function ManagerPage({ searchParams }: { searchParams: Sear
   const loadSync = async () => new Map((await db().query<SyncRow>("SELECT name, last_attempt_at, last_success_at, last_error FROM integration_sync")).rows.map((r) => [r.name, r]));
   let syncs = await loadSync();
   const stale = (name: string) => { const t = syncs.get(name)?.last_attempt_at; return !t || Date.now() - t.getTime() > 60 * 60 * 1000; };
-  const due = [ghl && stale("ghl") ? syncGhl : null, sm8 && stale("servicem8") ? syncServiceM8 : null].filter((f): f is typeof syncGhl => f !== null);
+  const due = [ghl && stale("ghl") ? syncGhl : null, enq && stale("ghl-enquiries") ? syncGhlEnquiries : null, sm8 && stale("servicem8") ? syncServiceM8 : null].filter((f): f is typeof syncGhl => f !== null);
   if (due.length > 0) {
     await Promise.all(due.map((f) => f()));
     syncs = await loadSync();
@@ -55,7 +56,7 @@ export default async function ManagerPage({ searchParams }: { searchParams: Sear
     weeks.push({ start: w, from: w < period.from ? period.from : w, to: addDays(w, 6) > period.to ? period.to : addDays(w, 6) });
   }
   const done = searchParams.done ? DONE[searchParams.done] : undefined;
-  const error = searchParams.error === "sync" ? [syncs.get("ghl")?.last_error, syncs.get("servicem8")?.last_error].filter(Boolean).join(" ") || "A connected system could not be reached." : searchParams.error ? ERRORS[searchParams.error] : undefined;
+  const error = searchParams.error === "sync" ? [syncs.get("ghl")?.last_error, syncs.get("ghl-enquiries")?.last_error, syncs.get("servicem8")?.last_error].filter(Boolean).join(" ") || "A connected system could not be reached." : searchParams.error ? ERRORS[searchParams.error] : undefined;
   const dialogOpen = searchParams.open === "1" && Boolean(error);
   const handMetrics = METRIC_KEYS.filter((m) => metricSource(m) === "manual");
 
@@ -80,7 +81,7 @@ export default async function ManagerPage({ searchParams }: { searchParams: Sear
               </div>
               <p className="text-sm text-ink-muted">
                 Entering a number for a day that already has one replaces it.
-                {(ghl || sm8) && " Figures that come from GoHighLevel or ServiceM8 are not entered here."}
+                {(ghl || enq || sm8) && " Figures that come from GoHighLevel or ServiceM8 are not entered here."}
               </p>
               <button className="self-start btn-primary">Save figures</button>
             </form>
@@ -154,6 +155,7 @@ export default async function ManagerPage({ searchParams }: { searchParams: Sear
         <h2 id="sources" className="text-lg font-semibold">Where the figures come from</h2>
         {[
           { name: "ghl", title: "GoHighLevel", on: ghl, what: "Appointments booked: the appointments (not cancelled) on every calendar, counted on the day they start.", vars: "GHL_API_TOKEN and GHL_LOCATION_ID" },
+          { name: "ghl-enquiries", title: "GoHighLevel enquiries", on: enq, what: "Enquiries received: the number of different people who got in touch each day by message, call, email or form.", vars: "GHL_ENQUIRIES_TOKEN (and GHL_LOCATION_ID)" },
           { name: "servicem8", title: "ServiceM8", on: sm8, what: `Visits completed: the visits staff checked in to and recorded time on.${ghl ? "" : " Appointments booked: the scheduled bookings."}`, vars: "SERVICEM8_API_KEY" },
         ].map((x) => {
           const st = syncs.get(x.name);
@@ -171,7 +173,7 @@ export default async function ManagerPage({ searchParams }: { searchParams: Sear
             </div>
           );
         })}
-        {(ghl || sm8) && (
+        {(ghl || enq || sm8) && (
           <form action={syncNow} className="flex flex-wrap items-center gap-3">
             <input type="hidden" name="range" value={range} />
             <button className="btn-outline btn-sm">Update now</button>

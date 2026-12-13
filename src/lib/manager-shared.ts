@@ -4,7 +4,7 @@ import { addDays, addMonths, fmtMonth, startOfMonth, toDate } from "./dates";
 export const METRICS = {
   reviews: { label: "Reviews received" },
   calls: { label: "Calls received" },
-  messages: { label: "Messages received" },
+  enquiries: { label: "Enquiries received" },
   emails: { label: "Emails received" },
   appointments: { label: "Appointments booked" },
   visits: { label: "Visits completed" },

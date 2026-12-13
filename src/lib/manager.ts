@@ -9,21 +9,24 @@ import type { Metric } from "./manager-shared";
  * in the code, and only reads are made.
  *
  *  GoHighLevel   GHL_API_TOKEN (a Private Integration token) and GHL_LOCATION_ID -> appointments booked
+ *                GHL_ENQUIRIES_TOKEN (same location) -> enquiries received
  *  ServiceM8     SERVICEM8_API_KEY -> visits completed (and appointments, when GoHighLevel is not connected)
  *  by hand       everything else, and anything whose source is not connected
  */
 export type Source = "ghl" | "servicem8" | "manual";
 export const ghlConfigured = () => Boolean(process.env.GHL_API_TOKEN && process.env.GHL_LOCATION_ID);
+export const enquiriesConfigured = () => Boolean(process.env.GHL_ENQUIRIES_TOKEN && process.env.GHL_LOCATION_ID);
 export const serviceM8Configured = () => Boolean(process.env.SERVICEM8_API_KEY);
 
 export function metricSource(m: Metric): Source {
   if (m === "appointments") return ghlConfigured() ? "ghl" : serviceM8Configured() ? "servicem8" : "manual";
+  if (m === "enquiries") return enquiriesConfigured() ? "ghl" : "manual";
   if (m === "visits") return serviceM8Configured() ? "servicem8" : "manual";
   return "manual";
 }
 
 export type SyncResult = { ok: true; days: number } | { ok: false; error: string };
-type Name = "ghl" | "servicem8";
+type Name = "ghl" | "ghl-enquiries" | "servicem8";
 
 async function startAttempt(name: Name) {
   await db().query(
@@ -171,11 +174,88 @@ export async function syncGhl(): Promise<SyncResult> {
   }
 }
 
+/**
+ * Enquiries received, from GoHighLevel, counted as the number of different people who got in touch on a day by any
+ * route: an inbound text or chat message, an inbound call, an inbound email, or a form submission. One person
+ * who sends five messages in a day is one enquiry. The first update goes back 90 days, later ones 14.
+ * Messages come from the conversations export (newest first, so reading stops once it is past the start date) and forms
+ * from the form submissions list. The token needs the scopes conversations/message.readonly and forms.readonly.
+ */
+type GhlMessage = { id?: unknown; contactId?: unknown; dateAdded?: unknown; direction?: unknown };
+type GhlSubmission = { id?: unknown; contactId?: unknown; createdAt?: unknown };
+const MAX_PAGES = 60;
+
+export async function syncGhlEnquiries(): Promise<SyncResult> {
+  const token = process.env.GHL_ENQUIRIES_TOKEN;
+  const locationId = process.env.GHL_LOCATION_ID;
+  if (!token || !locationId) return { ok: false, error: "Enquiries are not connected. Add GHL_ENQUIRIES_TOKEN and GHL_LOCATION_ID to the server settings." };
+  const today = todayLondon();
+  const before = await startAttempt("ghl-enquiries");
+  const from = addDays(today, before ? -14 : -90);
+  const refused = "GoHighLevel refused the enquiries token. Check GHL_ENQUIRIES_TOKEN, and that it can read conversation messages and forms.";
+  const get = (path: string, version: string, q: Record<string, string>) =>
+    fetch(`${GHL}${path}?${new URLSearchParams(q)}`, {
+      headers: { Authorization: `Bearer ${token}`, Version: version, Accept: "application/json" },
+      signal: AbortSignal.timeout(25_000),
+      cache: "no-store",
+    });
+
+  const people = new Map<string, Set<string>>(); // day -> who got in touch
+  const note = (day: string | null, who: unknown, fallback: unknown) => {
+    if (!day || day < from || day > today) return;
+    const key = typeof who === "string" && who ? who : typeof fallback === "string" && fallback ? `item-${fallback}` : `item-${Math.random()}`;
+    if (!people.has(day)) people.set(day, new Set());
+    people.get(day)!.add(key);
+  };
+
+  try {
+    // Messages, calls and emails. With no channel the export gives every channel except email; email is asked for on its own.
+    for (const channel of [undefined, "Email"]) {
+      let cursor: string | undefined;
+      for (let pages = 1; ; pages++) {
+        const res = await get("/conversations/messages/export", "2021-04-15", {
+          locationId, limit: "1000", sortBy: "createdAt", sortOrder: "desc", ...(channel ? { channel } : {}), ...(cursor ? { cursor } : {}),
+        });
+        if (res.status === 401 || res.status === 403) return fail("ghl-enquiries", refused);
+        if (!res.ok) return fail("ghl-enquiries", `GoHighLevel answered with an error (${res.status}) when reading messages. Check GHL_LOCATION_ID.`);
+        const body = (await res.json()) as { messages?: GhlMessage[]; nextCursor?: string | null };
+        const msgs = body.messages ?? [];
+        let allOld = true;
+        for (const m of msgs) {
+          const day = eventDay(m.dateAdded);
+          if (day && day >= from) allOld = false;
+          if (String(m.direction ?? "").toLowerCase() === "inbound") note(day, m.contactId, m.id);
+        }
+        if (msgs.length === 0 || allOld || !body.nextCursor) break;
+        if (pages >= MAX_PAGES) return fail("ghl-enquiries", "There are too many messages to read in one go. Try Update now again in a few minutes.");
+        cursor = body.nextCursor;
+      }
+    }
+
+    // Form submissions.
+    for (let page = 1; ; page++) {
+      const res = await get("/forms/submissions", "2021-07-28", { locationId, startAt: from, endAt: today, limit: "100", page: String(page) });
+      if (res.status === 401 || res.status === 403) return fail("ghl-enquiries", refused);
+      if (!res.ok) return fail("ghl-enquiries", `GoHighLevel answered with an error (${res.status}) when reading form submissions.`);
+      const body = (await res.json()) as { submissions?: GhlSubmission[]; meta?: { nextPage?: number | null } };
+      for (const f of body.submissions ?? []) note(eventDay(f.createdAt), f.contactId, f.id);
+      if (!body.meta?.nextPage || page >= MAX_PAGES) break;
+    }
+
+    const out = { metric: [] as string[], days: [] as string[], counts: [] as number[] };
+    for (const d of listDays(from, today)) { out.metric.push("enquiries"); out.days.push(d); out.counts.push(people.get(d)?.size ?? 0); }
+    return await finish("ghl-enquiries", "ghl", out);
+  } catch (err) {
+    return fail("ghl-enquiries", `GoHighLevel ${timeoutText(err)}. Try again later.`);
+  }
+}
+
 /** Updates every connected source. Returns the first problem, if any. */
 export async function syncAll(): Promise<SyncResult> {
   let error: string | undefined;
   let days = 0;
   if (ghlConfigured()) { const r = await syncGhl(); if (r.ok) days += r.days; else error ??= r.error; }
+  if (enquiriesConfigured()) { const r = await syncGhlEnquiries(); if (r.ok) days += r.days; else error ??= r.error; }
   if (serviceM8Configured()) { const r = await syncServiceM8(); if (r.ok) days += r.days; else error ??= r.error; }
   return error ? { ok: false, error } : { ok: true, days };
 }
