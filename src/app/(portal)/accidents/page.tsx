@@ -1,7 +1,7 @@
 import { db } from "@/lib/db";
 import { requireUser } from "@/lib/auth";
 import { FormDialog } from "@/components/FormDialog";
-import { PERSON_TYPES, type PersonType } from "@/lib/accidents-shared";
+import { PERSON_TYPES, type Outcome, type PersonType, type ReportedFor } from "@/lib/accidents-shared";
 import { AccidentForm } from "./AccidentForm";
 import { markReviewed } from "./actions";
 
@@ -9,6 +9,7 @@ type Report = {
   id: string; occurred_at: Date; location: string; person_name: string; person_type: PersonType; description: string;
   injured: boolean; injury_details: string; treatment: string; emergency_services: boolean; witnesses: string;
   reported_at: Date; reporter: string | null; reviewed_at: Date | null; reviewer: string | null; review_note: string;
+  form_version: number; reported_for: ReportedFor | null; public_involved: boolean | null; property_damaged: boolean | null; damage_details: string; outcome: Outcome;
 };
 
 const DONE: Record<string, string> = {
@@ -36,7 +37,8 @@ export default async function AccidentsPage({ searchParams }: { searchParams: { 
   // Administrators see every report. Everyone else sees the reports they made themselves.
   const { rows } = await db().query<Report>(
     `SELECT r.id, r.occurred_at, r.location, r.person_name, r.person_type, r.description, r.injured, r.injury_details, r.treatment,
-            r.emergency_services, r.witnesses, r.reported_at, rb.name AS reporter, r.reviewed_at, rv.name AS reviewer, r.review_note
+            r.emergency_services, r.witnesses, r.reported_at, rb.name AS reporter, r.reviewed_at, rv.name AS reviewer, r.review_note,
+            r.form_version, r.reported_for, r.public_involved, r.property_damaged, r.damage_details, r.outcome
        FROM accident_reports r
        LEFT JOIN users rb ON rb.id = r.reported_by
        LEFT JOIN users rv ON rv.id = r.reviewed_by
@@ -75,14 +77,17 @@ export default async function AccidentsPage({ searchParams }: { searchParams: { 
               <li key={r.id} className="rounded-lg border border-line bg-surface-raised p-4">
                 <div className="flex flex-wrap items-center gap-2">
                   <h3 className="text-lg font-semibold">{fmt(r.occurred_at)}</h3>
-                  <span className="rounded border border-line px-2 py-0.5 text-xs font-semibold">{r.injured ? "Injury reported" : "No injury"}</span>
+                  <span className="rounded border border-line px-2 py-0.5 text-xs font-semibold">{r.injured ? "Injury reported" : r.outcome === "damage_only" ? "Damage only" : r.form_version >= 2 ? "Near miss" : "No injury"}</span>
                   <span className="rounded border border-line px-2 py-0.5 text-xs font-semibold">{r.reviewed_at ? "Reviewed" : "Awaiting review"}</span>
                   {r.emergency_services && <span className="rounded border border-line px-2 py-0.5 text-xs font-semibold">Emergency services called</span>}
                 </div>
                 <dl className="mt-3 grid gap-x-6 gap-y-2 text-sm sm:grid-cols-2">
                   <div><dt className="font-medium">Where</dt><dd className="text-ink-muted">{r.location}</dd></div>
+                  {r.form_version >= 2 && r.reported_for && <div><dt className="font-medium">Reported</dt><dd className="text-ink-muted">{r.reported_for === "self" ? "On their own behalf" : "On behalf of someone else"}</dd></div>}
+                  {r.form_version >= 2 && <div><dt className="font-medium">Customer or member of the public involved</dt><dd className="text-ink-muted">{r.public_involved ? "Yes" : "No"}</dd></div>}
                   <div><dt className="font-medium">Person involved</dt><dd className="text-ink-muted">{r.person_name} ({PERSON_TYPES[r.person_type]})</dd></div>
                   <div className="sm:col-span-2"><dt className="font-medium">What happened</dt><dd className="whitespace-pre-line text-ink-muted">{r.description}</dd></div>
+                  {r.form_version >= 2 && <div className="sm:col-span-2"><dt className="font-medium">Property or items damaged</dt><dd className="whitespace-pre-line text-ink-muted">{r.property_damaged ? `Yes: ${r.damage_details}` : "No"}</dd></div>}
                   {r.injured && <div className="sm:col-span-2"><dt className="font-medium">Injury</dt><dd className="whitespace-pre-line text-ink-muted">{r.injury_details}</dd></div>}
                   {r.treatment && <div className="sm:col-span-2"><dt className="font-medium">First aid or treatment</dt><dd className="whitespace-pre-line text-ink-muted">{r.treatment}</dd></div>}
                   {r.witnesses && <div className="sm:col-span-2"><dt className="font-medium">Witnesses</dt><dd className="text-ink-muted">{r.witnesses}</dd></div>}
