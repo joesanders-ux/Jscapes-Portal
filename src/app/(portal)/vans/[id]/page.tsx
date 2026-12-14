@@ -98,7 +98,7 @@ export default async function VehiclePage({ params, searchParams }: { params: { 
         ) : (
           <>
             <p className="text-sm text-ink-muted">{checks.rows.length === 100 ? "The latest 100 checks, newest first." : "Newest first."}</p>
-            <ul className="flex flex-col gap-3">
+            <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
               {checks.rows.map((c) => <CheckCard key={c.id} c={c} showVan={false} />)}
             </ul>
           </>

@@ -1,3 +1,4 @@
+import { FormDialog } from "@/components/FormDialog";
 import { CHECK_ITEMS, CONDITIONS, type ConditionKey } from "@/lib/vans-shared";
 
 export type CheckRow = {
@@ -28,36 +29,51 @@ export function ConditionBadge({ condition }: { condition: ConditionKey }) {
   );
 }
 
-/** One completed check. Ones that need attention start open; clean ones are collapsed so a list is quick to scan. */
+/**
+ * One completed check, as a box. Every box in a list is the same height (the list is a grid and each box fills its
+ * row), so they line up whatever was written in them. The whole box is a button that opens the full check as a
+ * pop-up; anything that needs attention is marked in words as well as by its border.
+ */
 export function CheckCard({ c, showVan = true }: { c: CheckRow; showVan?: boolean }) {
+  const when = `${fmtDateTime(c.checked_at)}${c.checked_by ? ` by ${c.checked_by}` : ""}`;
   return (
-    <li className={`rounded-lg border bg-surface-raised ${c.flagged ? "border-warn" : "border-line"}`}>
-      <details open={c.flagged}>
-        <summary className="flex cursor-pointer flex-wrap items-center gap-x-3 gap-y-1 p-4">
-          {showVan && <span className="font-semibold">{vanLabel(c)}</span>}
-          <span className={showVan ? "text-sm text-ink-muted" : "font-semibold"}>{fmtDateTime(c.checked_at)}{c.checked_by ? ` by ${c.checked_by}` : ""}</span>
+    <li>
+      <FormDialog
+        title={`${showVan ? `${vanLabel(c)}: ` : "Van check: "}${fmtDateTime(c.checked_at)}`}
+        triggerClassName={`flex h-full min-h-36 w-full flex-col items-start gap-2 rounded-xl border bg-surface-raised p-4 text-left shadow-sm transition-shadow hover:shadow-md ${c.flagged ? "border-warn" : "border-line"}`}
+        label={
+          <>
+            <span className="font-semibold">{showVan ? vanLabel(c) : fmtDateTime(c.checked_at)}</span>
+            {showVan && <span className="text-sm text-ink-muted">{fmtDateTime(c.checked_at)}</span>}
+            {c.checked_by && <span className="text-sm text-ink-muted">Checked by {c.checked_by}</span>}
+            <ConditionBadge condition={c.condition} />
+            {c.flagged && <span className="rounded bg-warn px-2 py-0.5 text-xs font-bold text-white">NEEDS ATTENTION</span>}
+            <span className="mt-auto pt-1 text-sm text-brand-text underline">View check<span className="sr-only">: {vanLabel(c)}, {when}</span></span>
+          </>
+        }
+      >
+        <p className="mb-3 text-sm text-ink-muted">{vanLabel(c)}. {when}</p>
+        <div className="mb-3 flex flex-wrap items-center gap-2">
           <ConditionBadge condition={c.condition} />
           {c.flagged && <span className="rounded bg-warn px-2 py-0.5 text-xs font-bold text-white">NEEDS ATTENTION</span>}
-        </summary>
-        <div className="border-t border-line p-4">
-          <ul className="flex flex-col gap-2">
-            {CHECK_ITEMS.map((item) => {
-              const ok = c[`${item.key}_ok`] as boolean;
-              const note = c[`${item.key}_note`] as string;
-              return (
-                <li key={item.key} className="flex gap-2 text-sm">
-                  <span aria-hidden="true" className={ok ? "text-brand-text" : "font-bold text-danger"}>{ok ? "✓" : "✗"}</span>
-                  <span>
-                    <span className={ok ? "" : "font-semibold text-danger"}>{item.label}: {ok ? "Yes" : "No"}</span>
-                    {!ok && note && <span>. {note}</span>}
-                  </span>
-                </li>
-              );
-            })}
-          </ul>
-          {c.notes && <p className="mt-3 whitespace-pre-line text-sm"><span className="font-semibold">Notes:</span> {c.notes}</p>}
         </div>
-      </details>
+        <ul className="flex flex-col gap-2">
+          {CHECK_ITEMS.map((item) => {
+            const ok = c[`${item.key}_ok`] as boolean;
+            const note = c[`${item.key}_note`] as string;
+            return (
+              <li key={item.key} className="flex gap-2 text-sm">
+                <span aria-hidden="true" className={ok ? "text-brand-text" : "font-bold text-danger"}>{ok ? "✓" : "✗"}</span>
+                <span>
+                  <span className={ok ? "" : "font-semibold text-danger"}>{item.label}: {ok ? "Yes" : "No"}</span>
+                  {!ok && note && <span>. {note}</span>}
+                </span>
+              </li>
+            );
+          })}
+        </ul>
+        {c.notes && <p className="mt-3 whitespace-pre-line text-sm"><span className="font-semibold">Notes:</span> {c.notes}</p>}
+      </FormDialog>
     </li>
   );
 }

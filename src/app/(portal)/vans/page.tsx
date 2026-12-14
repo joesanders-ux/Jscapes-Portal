@@ -131,7 +131,7 @@ async function RecordsTab({ search }: { search: Search }) {
         {checks.length === 0 ? "No checks match." : `Showing ${checks.length} check${checks.length === 1 ? "" : "s"}, newest first${checks.length === 100 ? " (the latest 100; narrow the filter to see others)" : ""}.`}
       </p>
 
-      <ul className="flex flex-col gap-3">
+      <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
         {checks.map((c) => <CheckCard key={c.id} c={c} />)}
       </ul>
     </>
