@@ -4,11 +4,13 @@ import { redirect } from "next/navigation";
 import { db } from "@/lib/db";
 import { requireAdmin, requireUser } from "@/lib/auth";
 import { CHECK_ITEMS, isCondition } from "@/lib/vans-shared";
+import { isDateKind, isValidDate } from "@/lib/van-dates-shared";
+import { sendVanDateReminders } from "@/lib/vans";
 
 export type CheckState = { error?: string };
 
 const uuid = (s: string) => /^[0-9a-f-]{36}$/i.test(s);
-const VEHICLES = "/vans?tab=vehicles";
+const VEHICLES = "/vans";
 
 /** Any signed-in user can submit a check. Every rule is re-checked here, whatever the browser did. */
 export async function submitVanCheck(_prev: CheckState, fd: FormData): Promise<CheckState> {
@@ -46,35 +48,104 @@ export async function submitVanCheck(_prev: CheckState, fd: FormData): Promise<C
       condition, notes,
     ]
   );
-  revalidatePath("/vans");
+  revalidatePath("/vans", "layout");
   revalidatePath("/");
+  // Checks submitted from a vehicle's own page (administrators only) go back to it.
+  if (user.role === "admin" && fd.get("from") === "vehicle") redirect(`/vans/${vanId}?done=checked`);
   redirect("/vans?done=checked");
 }
 
-// Vehicle list management is admin-only, checked on the server.
+// Vehicle management is admin-only, checked on the server.
 
-export async function addVan(formData: FormData) {
+const REG = /^[A-Z0-9][A-Z0-9 -]{1,11}$/;
+const cleanReg = (v: FormDataEntryValue | null) => String(v ?? "").toUpperCase().replace(/\s+/g, " ").trim();
+
+export async function addVan(_prev: CheckState, fd: FormData): Promise<CheckState> {
   await requireAdmin();
-  const registration = String(formData.get("registration") ?? "").toUpperCase().replace(/\s+/g, " ").trim();
-  const description = String(formData.get("description") ?? "").trim().slice(0, 80);
-  if (!/^[A-Z0-9][A-Z0-9 -]{1,11}$/.test(registration)) redirect(`${VEHICLES}&error=reg`);
+  const registration = cleanReg(fd.get("registration"));
+  const description = String(fd.get("description") ?? "").trim().slice(0, 80);
+  if (!REG.test(registration)) return { error: "Enter a valid registration (letters, numbers, spaces or hyphens, 2 to 12 characters)." };
+  let id: string;
   try {
-    await db().query("INSERT INTO vans (registration, description) VALUES ($1, $2)", [registration, description]);
+    const r = await db().query<{ id: string }>("INSERT INTO vans (registration, description) VALUES ($1, $2) RETURNING id", [registration, description]);
+    id = r.rows[0].id;
   } catch (e) {
-    if ((e as { code?: string }).code === "23505") redirect(`${VEHICLES}&error=dup`);
+    if ((e as { code?: string }).code === "23505") return { error: "That registration is already on the list." };
     throw e;
   }
   revalidatePath("/vans");
   revalidatePath("/");
-  redirect(`${VEHICLES}&done=added`);
+  // Straight to the new vehicle, so its road tax, MOT, service and insurance dates can be entered.
+  redirect(`/vans/${id}?done=added`);
+}
+
+/** Change a vehicle's registration or make and model. */
+export async function updateVan(id: string, _prev: CheckState, fd: FormData): Promise<CheckState> {
+  await requireAdmin();
+  if (!uuid(id)) return { error: "That van no longer exists." };
+  const registration = cleanReg(fd.get("registration"));
+  const description = String(fd.get("description") ?? "").trim().slice(0, 80);
+  if (!REG.test(registration)) return { error: "Enter a valid registration (letters, numbers, spaces or hyphens, 2 to 12 characters)." };
+  try {
+    const r = await db().query("UPDATE vans SET registration = $2, description = $3 WHERE id = $1", [id, registration, description]);
+    if (r.rowCount === 0) return { error: "That van no longer exists." };
+  } catch (e) {
+    if ((e as { code?: string }).code === "23505") return { error: "That registration is already on the list." };
+    throw e;
+  }
+  revalidatePath("/vans", "layout");
+  redirect(`/vans/${id}?done=updated`);
 }
 
 /** Deactivating hides a van from the check form and reminders. Its past checks are kept. */
 export async function setVanActive(id: string, active: boolean) {
   await requireAdmin();
-  if (!uuid(id)) redirect(`${VEHICLES}&error=missing`);
+  if (!uuid(id)) redirect(VEHICLES);
   await db().query("UPDATE vans SET active = $2 WHERE id = $1", [id, active]);
-  revalidatePath("/vans");
+  revalidatePath("/vans", "layout");
   revalidatePath("/");
-  redirect(`${VEHICLES}&done=${active ? "restored" : "deactivated"}`);
+  redirect(`/vans/${id}?done=${active ? "restored" : "deactivated"}`);
+}
+
+/**
+ * Set, change or clear one of a van's four key dates, and choose whether reminders are sent (30 and 14 days before).
+ * Changing or clearing a date completes any reminder notifications still open for it.
+ */
+export async function saveVanDate(vanId: string, kind: string, _prev: CheckState, fd: FormData): Promise<CheckState> {
+  const admin = await requireAdmin();
+  if (!uuid(vanId) || !isDateKind(kind)) return { error: "That van no longer exists." };
+  const clear = fd.get("intent") === "clear";
+  const due = String(fd.get("due_date") ?? "").trim();
+  const reminders = fd.get("reminders") === "on";
+  if (!clear && !isValidDate(due)) return { error: "Enter the next due date." };
+
+  const van = await db().query("SELECT 1 FROM vans WHERE id = $1", [vanId]);
+  if (!van.rows[0]) return { error: "That van no longer exists." };
+
+  const client = await db().connect();
+  try {
+    await client.query("BEGIN");
+    await client.query(
+      `INSERT INTO van_dates (van_id, kind, due_date, reminders, updated_by, updated_at)
+       VALUES ($1, $2, $3, $4, $5, now())
+       ON CONFLICT (van_id, kind) DO UPDATE SET due_date = $3, reminders = $4, updated_by = $5, updated_at = now()`,
+      [vanId, kind, clear ? null : due, reminders, admin.id]
+    );
+    // Whatever the reminders were about is now dealt with (or switched off): complete them.
+    await client.query(
+      `UPDATE notifications SET read_at = now()
+        WHERE read_at IS NULL AND ref_id IN (SELECT id FROM van_date_reminders WHERE van_id = $1 AND kind = $2)`,
+      [vanId, kind]
+    );
+    await client.query("COMMIT");
+  } catch (e) {
+    await client.query("ROLLBACK");
+    throw e;
+  } finally {
+    client.release();
+  }
+  // A new date that is already inside 30 days is reminded about straight away.
+  await sendVanDateReminders(true).catch(() => {});
+  revalidatePath("/vans", "layout");
+  redirect(`/vans/${vanId}?done=date`);
 }

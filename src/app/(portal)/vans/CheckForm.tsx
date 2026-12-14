@@ -23,7 +23,7 @@ function Submit() {
  * The check form. A text box for "why" appears when an item is answered No, and the browser
  * then requires it. The server checks every rule again, so this is convenience, not security.
  */
-export function CheckForm({ vans, defaultVan }: { vans: VanOption[]; defaultVan?: string }) {
+export function CheckForm({ vans, defaultVan, from }: { vans: VanOption[]; defaultVan?: string; from?: "vehicle" }) {
   const [state, action] = useFormState<CheckState, FormData>(submitVanCheck, {});
   const [answers, setAnswers] = useState<Record<string, "yes" | "no">>({});
   const [condition, setCondition] = useState<ConditionKey | "">("");
@@ -31,6 +31,7 @@ export function CheckForm({ vans, defaultVan }: { vans: VanOption[]; defaultVan?
 
   return (
     <form action={action} className="flex flex-col gap-5">
+      {from && <input type="hidden" name="from" value={from} />}
       <label className="flex flex-col gap-1 text-sm font-medium">Van (registration)
         <select name="van" required defaultValue={defaultVan ?? ""} className={field}>
           <option value="" disabled>Choose a van</option>

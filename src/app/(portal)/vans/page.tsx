@@ -1,90 +1,61 @@
 import Link from "next/link";
 import { db } from "@/lib/db";
 import { requireUser } from "@/lib/auth";
-import { monthlyVanStatus } from "@/lib/vans";
-import { CHECK_ITEMS, CONDITIONS, type ConditionKey } from "@/lib/vans-shared";
+import { FormDialog } from "@/components/FormDialog";
+import { monthlyVanStatus, vanDateAttention } from "@/lib/vans";
 import { CheckForm } from "./CheckForm";
-import { addVan, setVanActive } from "./actions";
+import { VanForm } from "./VanForms";
+import { CHECK_SELECT, CheckCard, vanLabel, type CheckRow } from "./CheckCard";
 
-type Search = { tab?: string; van?: string; month?: string; issues?: string; error?: string; done?: string };
+type Search = { tab?: string; van?: string; check?: string; month?: string; issues?: string; done?: string };
 
-const ERRORS: Record<string, string> = {
-  reg: "Enter a valid registration (letters, numbers, spaces or hyphens, 2 to 12 characters).",
-  dup: "That registration is already on the list.",
-  missing: "That van no longer exists.",
-};
 const DONE: Record<string, string> = {
   checked: "Van check submitted. Thank you.",
-  added: "Van added. It now appears in the check form and the monthly reminders.",
-  deactivated: "Van deactivated. It is hidden from the check form and reminders, and its past checks are kept.",
-  restored: "Van restored to the active list.",
 };
 
 const uuid = (s: unknown): s is string => typeof s === "string" && /^[0-9a-f-]{36}$/i.test(s);
-const fmtDateTime = (d: Date) => new Intl.DateTimeFormat("en-GB", { dateStyle: "medium", timeStyle: "short", timeZone: "Europe/London" }).format(d);
-const fmtDate = (d: Date) => new Intl.DateTimeFormat("en-GB", { dateStyle: "medium", timeZone: "Europe/London" }).format(d);
-const vanLabel = (v: { registration: string; description: string }) => (v.description ? `${v.registration} (${v.description})` : v.registration);
 const field = "rounded border border-line bg-white px-3 py-2 font-normal";
 const primary = "self-start btn-primary";
 const small = "btn-sm";
 
-function ConditionBadge({ condition }: { condition: ConditionKey }) {
-  const c = CONDITIONS[condition];
-  return (
-    <span className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-xs font-semibold ${c.classes}`}>
-      <span aria-hidden="true">{c.symbol}</span>
-      {c.label} ({c.detail})
-    </span>
-  );
-}
-
 export default async function VansPage({ searchParams }: { searchParams: Search }) {
   const user = await requireUser();
   const isAdmin = user.role === "admin";
-  // Staff only ever see the check form. The other tabs are admin-only, and each is guarded here on the server.
-  const tab = isAdmin && (searchParams.tab === "records" || searchParams.tab === "vehicles") ? searchParams.tab : "check";
-  const error = searchParams.error ? ERRORS[searchParams.error] : undefined;
+  // Staff only ever see the monthly reminder and the Submit a check button. The tabs are admin-only, and each is
+  // guarded here on the server. Vehicles comes first, because that is where the work starts.
+  const tab = isAdmin && searchParams.tab === "records" ? "records" : "vehicles";
   const done = searchParams.done ? DONE[searchParams.done] : undefined;
+  const { vans, due, monthLabel } = await monthlyVanStatus();
+  // ?check=1 opens the form; ?check=<van id> opens it with that van chosen. (?van= is the Records filter.)
+  const defaultVan = uuid(searchParams.check) && vans.some((v) => v.id === searchParams.check) ? searchParams.check : undefined;
+  const openCheck = Boolean(defaultVan) || searchParams.check === "1";
 
   return (
     <div className="flex flex-col gap-6">
-      <h1 className="text-2xl font-semibold">Van Compliance</h1>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h1 className="text-2xl font-semibold">Van Compliance</h1>
+        {vans.length > 0 && (
+          <FormDialog label="Submit a check" title="Submit a van check" defaultOpen={openCheck} triggerClassName="btn-primary">
+            <CheckForm vans={vans.map((v) => ({ id: v.id, label: vanLabel(v) }))} defaultVan={defaultVan} />
+          </FormDialog>
+        )}
+      </div>
 
       {isAdmin && (
-        <nav aria-label="Van compliance sections" className="seg">
+        <nav aria-label="Van compliance sections" className="seg self-start">
           {[
-            { id: "check", label: "Submit a check" },
-            { id: "records", label: "Records" },
             { id: "vehicles", label: "Vehicles" },
+            { id: "records", label: "Records" },
           ].map((t) => (
-            <Link
-              key={t.id}
-              href={`/vans?tab=${t.id}`}
-              aria-current={tab === t.id ? "page" : undefined}
-              className="seg-item"
-            >
+            <Link key={t.id} href={`/vans?tab=${t.id}`} aria-current={tab === t.id ? "page" : undefined} className="seg-item">
               {t.label}
             </Link>
           ))}
         </nav>
       )}
 
-      {error && <p role="alert" className="rounded border border-danger bg-white p-3 text-sm text-danger">{error}</p>}
       {done && <p role="status" className="rounded border border-brand bg-brand-soft p-3 text-sm">{done}</p>}
 
-      {tab === "check" && <CheckTab isAdmin={isAdmin} preselect={searchParams.van} />}
-      {tab === "records" && <RecordsTab search={searchParams} />}
-      {tab === "vehicles" && <VehiclesTab />}
-    </div>
-  );
-}
-
-async function CheckTab({ isAdmin, preselect }: { isAdmin: boolean; preselect?: string }) {
-  const { vans, due, monthLabel } = await monthlyVanStatus();
-  const defaultVan = uuid(preselect) && vans.some((v) => v.id === preselect) ? preselect : undefined;
-
-  return (
-    <>
       {vans.length === 0 ? (
         <p className="rounded border border-line bg-surface-raised p-4">
           No vans have been added yet.{isAdmin ? " Add them under the Vehicles tab." : " Ask an administrator to add them."}
@@ -97,7 +68,7 @@ async function CheckTab({ isAdmin, preselect }: { isAdmin: boolean; preselect?: 
             {due.map((v) => (
               <li key={v.id} className="flex flex-wrap items-center gap-x-3 text-sm">
                 <span className="font-medium">{vanLabel(v)}</span>
-                <Link href={`/vans?van=${v.id}`} className="text-brand-text underline">Check this van<span className="sr-only">: {v.registration}</span></Link>
+                <Link href={`/vans?check=${v.id}`} className="text-brand-text underline">Check this van<span className="sr-only">: {v.registration}</span></Link>
               </li>
             ))}
           </ul>
@@ -108,20 +79,11 @@ async function CheckTab({ isAdmin, preselect }: { isAdmin: boolean; preselect?: 
         </p>
       )}
 
-      {vans.length > 0 && (
-        <section aria-labelledby="new-check" className="flex flex-col gap-3">
-          <h2 id="new-check" className="text-xl font-semibold">New van check</h2>
-          <CheckForm vans={vans.map((v) => ({ id: v.id, label: vanLabel(v) }))} defaultVan={defaultVan} />
-        </section>
-      )}
-    </>
+      {isAdmin && tab === "records" && <RecordsTab search={searchParams} />}
+      {isAdmin && tab === "vehicles" && <VehiclesTab />}
+    </div>
   );
 }
-
-type CheckRow = {
-  id: string; checked_at: Date; registration: string; description: string; checked_by: string | null; condition: ConditionKey; notes: string; flagged: boolean;
-  [k: string]: unknown;
-};
 
 async function RecordsTab({ search }: { search: Search }) {
   const vanFilter = uuid(search.van) ? search.van : null;
@@ -131,14 +93,7 @@ async function RecordsTab({ search }: { search: Search }) {
   const [vansRes, checksRes] = await Promise.all([
     db().query<{ id: string; registration: string; description: string }>("SELECT id, registration, description FROM vans ORDER BY registration"),
     db().query<CheckRow>(
-      `SELECT * FROM (
-         SELECT c.id, c.checked_at, v.registration, v.description, u.name AS checked_by, c.condition, c.notes,
-                c.oil_ok, c.oil_note, c.tyres_ok, c.tyres_note, c.lights_ok, c.lights_note,
-                c.dashboard_ok, c.dashboard_note, c.clean_ok, c.clean_note,
-                (c.condition <> 'compliant' OR NOT (c.oil_ok AND c.tyres_ok AND c.lights_ok AND c.dashboard_ok AND c.clean_ok)) AS flagged
-           FROM van_checks c
-           JOIN vans v ON v.id = c.van_id
-           LEFT JOIN users u ON u.id = c.checked_by
+      `SELECT * FROM (${CHECK_SELECT}
           WHERE ($1::uuid IS NULL OR c.van_id = $1)
             AND ($2::date IS NULL OR ((c.checked_at AT TIME ZONE 'Europe/London') >= $2::date
                                   AND (c.checked_at AT TIME ZONE 'Europe/London') <  $2::date + interval '1 month'))
@@ -177,85 +132,53 @@ async function RecordsTab({ search }: { search: Search }) {
       </p>
 
       <ul className="flex flex-col gap-3">
-        {checks.map((c) => (
-          <li key={c.id} className={`rounded-lg border bg-surface-raised ${c.flagged ? "border-warn" : "border-line"}`}>
-            {/* Checks that need attention start open; clean ones are collapsed so the list is quick to scan. */}
-            <details open={c.flagged}>
-              <summary className="flex cursor-pointer flex-wrap items-center gap-x-3 gap-y-1 p-4">
-                <span className="font-semibold">{vanLabel(c)}</span>
-                <span className="text-sm text-ink-muted">{fmtDateTime(c.checked_at)}{c.checked_by ? ` by ${c.checked_by}` : ""}</span>
-                <ConditionBadge condition={c.condition} />
-                {c.flagged && <span className="rounded bg-warn px-2 py-0.5 text-xs font-bold text-white">NEEDS ATTENTION</span>}
-              </summary>
-              <div className="border-t border-line p-4">
-                <ul className="flex flex-col gap-2">
-                  {CHECK_ITEMS.map((item) => {
-                    const ok = c[`${item.key}_ok`] as boolean;
-                    const note = c[`${item.key}_note`] as string;
-                    return (
-                      <li key={item.key} className="flex gap-2 text-sm">
-                        <span aria-hidden="true" className={ok ? "text-brand-text" : "font-bold text-danger"}>{ok ? "✓" : "✗"}</span>
-                        <span>
-                          <span className={ok ? "" : "font-semibold text-danger"}>{item.label}: {ok ? "Yes" : "No"}</span>
-                          {!ok && note && <span>. {note}</span>}
-                        </span>
-                      </li>
-                    );
-                  })}
-                </ul>
-                {c.notes && <p className="mt-3 whitespace-pre-line text-sm"><span className="font-semibold">Notes:</span> {c.notes}</p>}
-              </div>
-            </details>
-          </li>
-        ))}
+        {checks.map((c) => <CheckCard key={c.id} c={c} />)}
       </ul>
     </>
   );
 }
 
 async function VehiclesTab() {
-  const { rows } = await db().query<{ id: string; registration: string; description: string; active: boolean; last_checked: Date | null }>(
-    `SELECT v.id, v.registration, v.description, v.active, (SELECT max(c.checked_at) FROM van_checks c WHERE c.van_id = v.id) AS last_checked
-       FROM vans v ORDER BY v.active DESC, v.registration`
-  );
+  const [{ rows }, attention] = await Promise.all([
+    db().query<{ id: string; registration: string; description: string; active: boolean }>(
+      "SELECT id, registration, description, active FROM vans ORDER BY active DESC, registration"
+    ),
+    vanDateAttention(),
+  ]);
 
   return (
-    <>
-      <form action={addVan} className="flex flex-col gap-3 rounded-lg border border-line bg-surface-raised p-4">
-        <h2 className="font-semibold">Add a van</h2>
-        <div className="grid gap-3 sm:grid-cols-2">
-          <label className="flex flex-col gap-1 text-sm font-medium">Registration
-            <input name="registration" required maxLength={12} autoCapitalize="characters" className={field} />
-          </label>
-          <label className="flex flex-col gap-1 text-sm font-medium">Description (optional, for example make and model)
-            <input name="description" maxLength={80} className={field} />
-          </label>
-        </div>
-        <button className={primary}>Add van</button>
-      </form>
+    <section aria-labelledby="vehicles" className="flex flex-col gap-4">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h2 id="vehicles" className="text-xl font-semibold">Vehicles</h2>
+        <FormDialog label="Add vehicle" title="Add a vehicle" triggerClassName="btn-outline">
+          <VanForm />
+        </FormDialog>
+      </div>
 
       {rows.length === 0 ? (
-        <p className="text-ink-muted">No vans yet. Add the first one above.</p>
+        <p className="text-ink-muted">No vehicles yet. Use Add vehicle to add the first one.</p>
       ) : (
-        <ul className="flex flex-col gap-3">
-          {rows.map((v) => (
-            <li key={v.id} className="rounded-lg border border-line bg-surface-raised p-4">
-              <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-                <h2 className="font-semibold">{v.registration}</h2>
-                {v.description && <span className="text-sm text-ink-muted">{v.description}</span>}
-                <span className={`rounded border px-2 py-0.5 text-xs font-semibold ${v.active ? "border-brand-text text-brand-text" : "border-line text-ink-muted"}`}>
-                  {v.active ? "Active" : "Deactivated"}
-                </span>
-              </div>
-              <p className="mt-1 text-sm text-ink-muted">{v.last_checked ? `Last check: ${fmtDate(v.last_checked)}` : "No checks recorded yet."}</p>
-              <form action={setVanActive.bind(null, v.id, !v.active)} className="mt-3">
-                <button className={small}>{v.active ? "Deactivate" : "Reactivate"}</button>
-              </form>
-            </li>
-          ))}
+        <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          {rows.map((v) => {
+            const a = attention.get(v.id);
+            return (
+              <li key={v.id}>
+                <Link
+                  href={`/vans/${v.id}`}
+                  className={`flex h-full flex-col gap-2 rounded-xl border border-line bg-surface-raised p-4 shadow-sm transition-shadow hover:shadow-md ${v.active ? "" : "opacity-75"}`}
+                >
+                  <span className="text-lg font-semibold">{v.description || "Make and model not added"}</span>
+                  <span className="self-start rounded-md border border-line bg-white px-2.5 py-1 text-sm font-semibold tracking-wide">{v.registration}</span>
+                  {!v.active && <span className="self-start rounded border border-line px-2 py-0.5 text-xs font-semibold text-ink-muted">Deactivated</span>}
+                  {a && a.overdue > 0 && <span className="text-sm font-medium text-danger"><span aria-hidden="true">▲ </span>{a.overdue} {a.overdue === 1 ? "date" : "dates"} overdue</span>}
+                  {a && a.overdue === 0 && a.soon > 0 && <span className="text-sm font-medium text-warn"><span aria-hidden="true">◆ </span>{a.soon} {a.soon === 1 ? "date" : "dates"} due soon</span>}
+                  <span className="mt-auto pt-1 text-sm text-brand-text underline">View vehicle<span className="sr-only">: {v.registration}</span></span>
+                </Link>
+              </li>
+            );
+          })}
         </ul>
       )}
-      <p className="text-sm text-ink-muted">Deactivating a van hides it from the check form and monthly reminders. Its past checks are kept.</p>
-    </>
+    </section>
   );
 }

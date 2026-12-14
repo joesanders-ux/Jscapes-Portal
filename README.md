@@ -27,10 +27,18 @@ Built:
   has a page with edit and delete (only the person who added it, or an admin); downloads are per image or as a ZIP of a week or a job
   folder. Thumbnails are made at upload with the `sharp` package so browsing stays light. Files are served only to signed-in users.
   **Not built: any ServiceM8 import.** Its sync decisions are still to be confirmed, so nothing talks to ServiceM8 and no API key is used yet
-- **Van Compliance** (visible to everyone): staff submit a van check (oil, tyres, lights, dashboard warnings, cleanliness, overall
-  condition Poor/Moderate/Compliant, notes; any "No" needs an explanation). Admins get a Records tab (filter by van, month, needs-attention)
-  and a Vehicles tab (add, deactivate or reactivate vans). The monthly reminder is in-app: a banner on the Dashboard and on the
-  Van Compliance page lists any active van with no check this calendar month (UK time). Text-message reminders are not built yet
+- **Van Compliance** (visible to everyone; redesigned, migration 0036): a **Submit a check** button at the top right opens the check form as a pop-up
+  (staff and admins; oil, tyres, lights, dashboard warnings, cleanliness, overall condition Poor/Moderate/Compliant, notes; any "No" needs an
+  explanation). Admins get two tabs, **Vehicles** (first) and **Records** (filter by van, month, needs-attention). Vehicles shows a box for each vehicle
+  with its make and model and registration (plus a text note if any dates are overdue or due within 30 days); **Add vehicle** is a pop-up. Clicking a box opens
+  `/vans/<id>` (administrators only; staff get "not found"): four **Key dates** boxes (Road tax, MOT, Service, Insurance) each with the due date, a
+  status in words and a symbol (Overdue / Due in n days / Not set) and an **Update** pop-up (date, a reminders tick box, Clear date); then **Previous checks**
+  for that vehicle underneath. Edit vehicle (registration, make and model), Deactivate/Reactivate and a Submit a check button for that van are at the top.
+  **Reminders:** every active administrator gets an in-app notification 30 days and again 14 days before a date (a date first entered inside 14 days
+  gets the 14 day one only; an overdue date gets one saying so). Each is sent once per due date (`van_date_reminders`), only while the van is active and the
+  tick box is on, and stays open (a "to do" with no Mark as read) until the date is updated or cleared, then shows a green tick. There is no timer in the
+  app, so reminders are worked out when an administrator opens any page (at most every 10 minutes). The monthly check reminder is unchanged: a banner on the
+  Dashboard and Van Compliance page lists any active van with no check this calendar month (UK time). Text-message reminders are not built yet
 - **Equipment Maintenance** (visible to everyone) opens on a **Dashboard**: tiles for Next Equipment Check (due date) and Equipment Checks Overdue (number), and two buttons beneath: **Log new equipment** (opens the Add equipment form) and **Report faulty equipment**; open faults are listed below the buttons. Top right: **Complete a Check** (shows three cards - Hand tools, Lawn mowers, Petrol equipment - each with its status this month; choosing one shows that checklist form) and **Log spare part** (opens the Log a spare part form straight away, with an Equipment drop-down inside it; appends a dated line, with who logged it, to the item's spare parts). Below are the History and Equipment list tabs.
   Due rule (assumed, easy to change in `src/lib/equipment.ts`): each of the three forms is due once per calendar month. Done this month -> next due end of next month; not yet done -> due end of this month. Overdue = no check of that form in the previous month or since. A form never done is due end of this month and not overdue. The main portal dashboard reminder uses the same rule per form.
   Faults (table `equipment_faults`, migration 0022): any signed-in person can report a fault (text description) and add new equipment; other active admins get an in-app notification. Only admins can mark a fault fixed (with an optional note), edit or delete equipment; fixing a fault or deleting the item clears its notifications.
