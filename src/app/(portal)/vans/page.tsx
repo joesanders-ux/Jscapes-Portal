@@ -14,9 +14,10 @@ const DONE: Record<string, string> = {
 };
 
 const uuid = (s: unknown): s is string => typeof s === "string" && /^[0-9a-f-]{36}$/i.test(s);
-const field = "rounded border border-line bg-white px-3 py-2 font-normal";
-const primary = "self-start btn-primary";
-const small = "btn-sm";
+// Every control in the filter bar is the same height (2.75rem), so the boxes and the buttons line up.
+const field = "h-11 rounded border border-line bg-white px-3 font-normal";
+const primary = "btn-primary h-11";
+const small = "btn-outline h-11";
 
 export default async function VansPage({ searchParams }: { searchParams: Search }) {
   const user = await requireUser();
@@ -124,7 +125,7 @@ async function RecordsTab({ search }: { search: Search }) {
           Needs attention only
         </label>
         <button className={primary}>Filter</button>
-        <Link href="/vans?tab=records" className={`${small} self-center`}>Clear</Link>
+        <Link href="/vans?tab=records" className={small}>Clear</Link>
       </form>
 
       <p className="text-sm text-ink-muted" role="status">

@@ -203,3 +203,5 @@ Equipment updates: in Complete a Check, the equipment list has a search box (nam
 Segmented switches: every section tab (Shifts, Equipment Maintenance, Availability, Vans) and every view toggle (Week / Month / Custom range on Timesheets, Shifts, Availability and Calendar; Folders / List; the Manager Dashboard period) now sit together on a subtle light block with rounded corners, and the current one is solid green (it is marked with `aria-current="page"`, so it is also announced). Classes `.seg` and `.seg-item` in `src/app/globals.css`.
 
 Van checks in the Records tab and on a vehicle's page are now boxes of equal height in a grid (three across on a wide screen). Each box shows the van (or the date, on a vehicle's own page), who checked it, the overall condition and a NEEDS ATTENTION tag in words; clicking it opens the full check (every answer, explanations and notes) as a pop-up.
+
+The Van Compliance Records filter bar (Van, Month, Needs attention only, Filter, Clear) now has every box and button the same height (2.75rem) and lined up along the bottom edge.
