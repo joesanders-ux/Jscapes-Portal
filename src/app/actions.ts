@@ -1,7 +1,7 @@
 "use server";
 import { revalidatePath } from "next/cache";
 import { db } from "@/lib/db";
-import { requireAdmin, requireUser } from "@/lib/auth";
+import { requireAdmin } from "@/lib/auth";
 import { EVENT_TYPES, type EventType } from "@/lib/events";
 import { isYmd } from "@/lib/dates";
 
@@ -70,69 +70,51 @@ export async function deleteEvent(id: string) {
   revalidatePath("/calendar");
 }
 
-/** Admin: choose (or change) the Employee of the Month for the current calendar month. Only an active account can be chosen. */
-export async function setEmployeeOfMonth(formData: FormData) {
-  const admin = await requireAdmin();
-  const id = String(formData.get("user") ?? "");
-  if (!uuid(id)) return;
-  const message = text(formData, "message", 300);
-  const feedback = text(formData, "feedback", 600);
-  await db().query(
-    `INSERT INTO employee_of_month (month, user_id, name, message, feedback, set_by)
-     SELECT date_trunc('month', now() AT TIME ZONE 'Europe/London')::date, u.id, u.name, $2, $3, $4 FROM users u WHERE u.id = $1 AND u.active
-     ON CONFLICT (month) DO UPDATE
-       SET user_id = EXCLUDED.user_id, name = EXCLUDED.name, message = EXCLUDED.message, feedback = EXCLUDED.feedback, set_by = EXCLUDED.set_by, set_at = now()`,
-    [id, message, feedback, admin.id]
-  );
-  // Voting is closed now, so the "someone voted" notifications are cleared.
-  await db().query("UPDATE notifications SET read_at = now() WHERE link = '/#employee-of-month' AND read_at IS NULL");
-  revalidatePath("/", "layout");
-}
-
-/** Admin: take this month's Employee of the Month off the dashboard. */
-export async function clearEmployeeOfMonth() {
-  await requireAdmin();
-  await db().query("DELETE FROM employee_of_month WHERE month = date_trunc('month', now() AT TIME ZONE 'Europe/London')::date");
-  revalidatePath("/");
-}
-
-const THIS_MONTH = "date_trunc('month', now() AT TIME ZONE 'Europe/London')::date";
+const THIS_QUARTER = "date_trunc('quarter', now() AT TIME ZONE 'Europe/London')::date";
 
 /**
- * Anyone signed in: vote for who should be Employee of the Month (one vote a month, changeable). The rules are checked
- * here: the person voted for must be an active colleague, not yourself, and voting closes once a winner is chosen.
+ * Admin: choose (or change) the Team of the Quarter for the current calendar quarter: one or more active people, an
+ * optional team name, a reason and a feedback note. Nothing is saved without at least one active person.
  */
-export async function castVote(formData: FormData) {
-  const user = await requireUser();
-  const nominee = String(formData.get("nominee") ?? "");
-  if (!uuid(nominee) || nominee === user.id) return;
-  const reason = text(formData, "reason", 300);
-  // One statement: the vote and the admins' notification are saved together. A changed vote replaces the voter's earlier
-  // notification (ref_id is the voter) so changing your mind does not pile up notifications. Nothing is sent when the
-  // vote is refused (not an active colleague, or the winner is already chosen).
-  await db().query(
-    `WITH v AS (
-       INSERT INTO employee_of_month_votes (month, voter_id, nominee_id, reason)
-       SELECT ${THIS_MONTH}, $1, u.id, $3 FROM users u
-        WHERE u.id = $2 AND u.active AND NOT EXISTS (SELECT 1 FROM employee_of_month WHERE month = ${THIS_MONTH})
-       ON CONFLICT (month, voter_id) DO UPDATE SET nominee_id = EXCLUDED.nominee_id, reason = EXCLUDED.reason, voted_at = now()
-       RETURNING nominee_id
-     ), gone AS (
-       DELETE FROM notifications WHERE ref_id = $1 AND link = '/#employee-of-month' AND EXISTS (SELECT 1 FROM v)
-     )
-     INSERT INTO notifications (user_id, message, link, ref_id, needs_action)
-     SELECT a.id, left($4 || ' voted for ' || n.name || ' for Employee of the Month', 200), '/#employee-of-month', $1, true
-       FROM v JOIN users n ON n.id = v.nominee_id, users a
-      WHERE a.active AND a.role = 'admin' AND a.id <> $1`,
-    [user.id, nominee, reason, user.name]
-  );
+export async function setTeamOfQuarter(formData: FormData) {
+  const admin = await requireAdmin();
+  const ids = Array.from(new Set(formData.getAll("member").map(String).filter(uuid))).slice(0, 40);
+  if (ids.length === 0) return;
+  const teamName = text(formData, "team_name", 80);
+  const message = text(formData, "message", 300);
+  const feedback = text(formData, "feedback", 600);
+  const client = await db().connect();
+  try {
+    await client.query("BEGIN");
+    const members = await client.query<{ id: string; name: string }>("SELECT id, name FROM users WHERE id = ANY($1::uuid[]) AND active ORDER BY lower(name)", [ids]);
+    if (members.rows.length === 0) {
+      await client.query("ROLLBACK");
+      return;
+    }
+    await client.query(
+      `INSERT INTO team_of_quarter (quarter, team_name, message, feedback, set_by) VALUES (${THIS_QUARTER}, $1, $2, $3, $4)
+       ON CONFLICT (quarter) DO UPDATE SET team_name = EXCLUDED.team_name, message = EXCLUDED.message, feedback = EXCLUDED.feedback, set_by = EXCLUDED.set_by, set_at = now()`,
+      [teamName, message, feedback, admin.id]
+    );
+    await client.query(`DELETE FROM team_of_quarter_members WHERE quarter = ${THIS_QUARTER}`);
+    await client.query(
+      `INSERT INTO team_of_quarter_members (quarter, position, user_id, name)
+       SELECT ${THIS_QUARTER}, (row_number() OVER (ORDER BY lower(m.name)))::int, m.id, m.name FROM unnest($1::uuid[], $2::text[]) AS m(id, name)`,
+      [members.rows.map((m) => m.id), members.rows.map((m) => m.name)]
+    );
+    await client.query("COMMIT");
+  } catch (e) {
+    await client.query("ROLLBACK");
+    throw e;
+  } finally {
+    client.release();
+  }
   revalidatePath("/", "layout");
 }
 
-/** Anyone signed in: take back their own vote for this month. */
-export async function withdrawVote() {
-  const user = await requireUser();
-  await db().query(`DELETE FROM employee_of_month_votes WHERE month = ${THIS_MONTH} AND voter_id = $1`, [user.id]);
-  await db().query("DELETE FROM notifications WHERE ref_id = $1 AND link = '/#employee-of-month'", [user.id]);
-  revalidatePath("/", "layout");
+/** Admin: take this quarter's Team of the Quarter off the dashboard. */
+export async function clearTeamOfQuarter() {
+  await requireAdmin();
+  await db().query(`DELETE FROM team_of_quarter WHERE quarter = ${THIS_QUARTER}`);
+  revalidatePath("/");
 }

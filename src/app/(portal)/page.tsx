@@ -8,7 +8,8 @@ import { availabilityReminder, pendingChangeRequestCount } from "@/lib/availabil
 import { hiddenShiftSummary, unreadNotifications } from "@/lib/shifts";
 import { openNotification } from "@/app/(portal)/notifications/actions";
 import { CompletedTick } from "@/components/NotificationMenu";
-import { castVote, clearEmployeeOfMonth, createPost, deletePost, setEmployeeOfMonth, togglePin, withdrawVote } from "@/app/actions";
+import { clearTeamOfQuarter, createPost, deletePost, setTeamOfQuarter, togglePin } from "@/app/actions";
+import { TeamOfQuarterForm } from "@/components/TeamOfQuarterForm";
 import { EventBadge } from "@/components/EventBadge";
 import { FormDialog } from "@/components/FormDialog";
 import { EVENT_META, EVENT_TYPES, fmtTime, type CalendarEvent } from "@/lib/events";
@@ -32,7 +33,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: { 
   const viewMonth = calParam.slice(0, 7);
   const isCurrentMonth = viewMonth === today.slice(0, 7);
   const monthDays = monthGridDays(calParam);
-  const [vanStatus, equipmentForms, reminder, pendingRequests, notifications, hiddenShifts, upcoming, eom, staffList] = await Promise.all([
+  const [vanStatus, equipmentForms, reminder, pendingRequests, notifications, hiddenShifts, upcoming, toq, staffList] = await Promise.all([
     monthlyVanStatus(),
     equipmentFormsDue(),
     availabilityReminder(user.id),
@@ -45,28 +46,22 @@ export default async function DashboardPage({ searchParams }: { searchParams: { 
         WHERE event_date BETWEEN $1 AND $2 ORDER BY event_date, start_time NULLS FIRST, title`,
       [monthDays[0], monthDays[monthDays.length - 1]]
     ),
-    db().query<{ name: string; message: string; feedback: string; user_id: string | null }>(
-      "SELECT name, message, feedback, user_id FROM employee_of_month WHERE month = date_trunc('month', now() AT TIME ZONE 'Europe/London')::date"
+    db().query<{ team_name: string; message: string; feedback: string; members: string[]; member_ids: (string | null)[] }>(
+      `SELECT t.team_name, t.message, t.feedback,
+              COALESCE(array_agg(m.name ORDER BY m.position) FILTER (WHERE m.name IS NOT NULL), '{}') AS members,
+              COALESCE(array_agg(m.user_id ORDER BY m.position) FILTER (WHERE m.name IS NOT NULL), '{}') AS member_ids
+         FROM team_of_quarter t LEFT JOIN team_of_quarter_members m ON m.quarter = t.quarter
+        WHERE t.quarter = date_trunc('quarter', now() AT TIME ZONE 'Europe/London')::date
+        GROUP BY t.quarter, t.team_name, t.message, t.feedback`
     ),
     isAdmin ? db().query<{ id: string; name: string }>("SELECT id, name FROM users WHERE active ORDER BY lower(name)") : Promise.resolve({ rows: [] as { id: string; name: string }[] }),
   ]);
-  const winner = eom.rows[0];
-  // Votes: everyone can see their own vote. Only administrators are sent anyone else's.
-  const thisMonth = "date_trunc('month', now() AT TIME ZONE 'Europe/London')::date";
-  const [myVote, colleagues, allVotes] = await Promise.all([
-    db().query<{ nominee_id: string; name: string; reason: string }>(
-      `SELECT v.nominee_id, u.name, v.reason FROM employee_of_month_votes v JOIN users u ON u.id = v.nominee_id WHERE v.month = ${thisMonth} AND v.voter_id = $1`,
-      [user.id]
-    ),
-    db().query<{ id: string; name: string }>("SELECT id, name FROM users WHERE active AND id <> $1 ORDER BY lower(name)", [user.id]),
-    isAdmin
-      ? db().query<{ nominee: string; voter: string; reason: string }>(
-          `SELECT n.name AS nominee, vt.name AS voter, v.reason FROM employee_of_month_votes v
-             JOIN users n ON n.id = v.nominee_id JOIN users vt ON vt.id = v.voter_id
-            WHERE v.month = ${thisMonth} ORDER BY lower(n.name), lower(vt.name)`
-        )
-      : Promise.resolve({ rows: [] as { nominee: string; voter: string; reason: string }[] }),
-  ]);
+  const MONTH_NAMES = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+  const fmtMonthName = (n: number) => MONTH_NAMES[n - 1];
+  const team = toq.rows[0];
+  // "Q4 2026 (October to December)" for the current calendar quarter.
+  const quarterNo = Math.ceil(Number(today.slice(5, 7)) / 3);
+  const quarterLabel = `Q${quarterNo} ${today.slice(0, 4)} (${fmtMonthName(quarterNo * 3 - 2)} to ${fmtMonthName(quarterNo * 3)})`;
   // Enquiries received (the same figures as the Manager Dashboard): this week so far, and this month so far.
   const weekStart = startOfWeek(today);
   const enq = (await db().query<{ week: number | null; month: number | null; recorded: number }>(
@@ -74,10 +69,6 @@ export default async function DashboardPage({ searchParams }: { searchParams: { 
        FROM manager_metric_days WHERE metric = 'enquiries' AND day BETWEEN $2 AND $3`,
     [weekStart, startOfMonth(today), today]
   )).rows[0];
-  const mine = myVote.rows[0];
-  const tally = new Map<string, { voter: string; reason: string }[]>();
-  for (const v of allVotes.rows) tally.set(v.nominee, [...(tally.get(v.nominee) ?? []), { voter: v.voter, reason: v.reason }]);
-  const ranked = [...tally.entries()].sort((a, b) => b[1].length - a[1].length || a[0].localeCompare(b[0], "en-GB"));
   const eventsByDay = new Map<string, CalendarEvent[]>();
   for (const e of upcoming.rows) eventsByDay.set(e.event_date, [...(eventsByDay.get(e.event_date) ?? []), e]);
   // Coming up: the rest of this month; or, when looking at another month, that month's events.
@@ -123,95 +114,44 @@ export default async function DashboardPage({ searchParams }: { searchParams: { 
         <h1 className="text-2xl font-semibold">Hello {firstName}</h1>
       </div>
 
-      {/* The four main boxes: Employee of the Month, Calendar, Team bulletin and Notifications. */}
+      {/* The four main boxes: Team of the Quarter, Calendar, Team bulletin and Notifications. */}
       <section aria-label="Main boxes" className="grid items-stretch gap-4 md:grid-cols-2">
-        <div id="employee-of-month" className={`${box} scroll-mt-4`}>
+        <div id="team-of-quarter" className={`${box} scroll-mt-4`}>
           <div className={head}>
-            <h2 className="text-lg font-semibold">Employee of the Month</h2>
+            <h2 className="text-lg font-semibold">Team of the Quarter</h2>
             {isAdmin && (
-              <FormDialog label={winner ? "Change" : "Choose employee"} title="Employee of the Month" triggerClassName="btn-sm">
-                <form action={setEmployeeOfMonth} className="flex flex-col gap-3">
-                  <p className="text-sm text-ink-muted">Everyone sees this on their dashboard for {fmtMonth(today)}.</p>
-                  <label className="flex flex-col gap-1 text-sm font-medium">Team member
-                    <select name="user" required defaultValue={winner?.user_id ?? ""} className="h-10 rounded border border-line bg-white px-3 font-normal">
-                      <option value="" disabled>Choose a team member</option>
-                      {staffList.rows.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}
-                    </select>
-                  </label>
-                  <label className="flex flex-col gap-1 text-sm font-medium">Why they were chosen
-                    <textarea name="message" rows={2} maxLength={300} defaultValue={winner?.message ?? ""} className="rounded border border-line bg-white px-3 py-2 font-normal" />
-                  </label>
-                  <label className="flex flex-col gap-1 text-sm font-medium">Feedback for them (everyone can read it)
-                    <textarea name="feedback" rows={4} maxLength={600} defaultValue={winner?.feedback ?? ""} placeholder="A few words of thanks or feedback" className="rounded border border-line bg-white px-3 py-2 font-normal" />
-                  </label>
-                  <button className="self-start btn-primary">Save</button>
-                </form>
+              <FormDialog label={team ? "Change" : "Choose team"} title="Team of the Quarter" triggerClassName="btn-sm">
+                <TeamOfQuarterForm
+                  action={setTeamOfQuarter}
+                  people={staffList.rows}
+                  chosen={(team?.member_ids ?? []).filter((x): x is string => Boolean(x))}
+                  teamName={team?.team_name ?? ""}
+                  message={team?.message ?? ""}
+                  feedback={team?.feedback ?? ""}
+                  quarterLabel={quarterLabel}
+                />
               </FormDialog>
             )}
           </div>
-          {winner ? (
+          {team ? (
             <div className="flex flex-1 flex-col justify-center gap-2 text-center">
-              <p className="text-sm font-semibold text-ink-muted">{fmtMonth(today)}</p>
-              <p className="text-3xl font-semibold leading-tight">{winner.name}</p>
-              {winner.message && <p className="whitespace-pre-line text-sm">{winner.message}</p>}
-              {winner.feedback && (
+              <p className="text-sm font-semibold text-ink-muted">{quarterLabel}</p>
+              {team.team_name && <p className="text-3xl font-semibold leading-tight">{team.team_name}</p>}
+              <p className={team.team_name ? "text-base font-medium" : "text-3xl font-semibold leading-tight"}>{team.members.join(", ")}</p>
+              {team.message && <p className="whitespace-pre-line text-sm">{team.message}</p>}
+              {team.feedback && (
                 <figure className="mx-auto mt-1 max-h-32 w-full overflow-y-auto rounded border border-line bg-brand-soft p-3 text-left">
-                  <figcaption className="text-xs font-semibold text-ink-muted">Feedback for {winner.name}</figcaption>
-                  <blockquote className="mt-1 whitespace-pre-line text-sm">{winner.feedback}</blockquote>
+                  <figcaption className="text-xs font-semibold text-ink-muted">Feedback for {team.team_name || "the team"}</figcaption>
+                  <blockquote className="mt-1 whitespace-pre-line text-sm">{team.feedback}</blockquote>
                 </figure>
               )}
               {isAdmin && (
-                <form action={clearEmployeeOfMonth} className="mt-2"><button className="btn-sm">Remove</button></form>
+                <form action={clearTeamOfQuarter} className="mt-2"><button className="btn-sm">Remove</button></form>
               )}
             </div>
           ) : (
-            <p className="flex flex-1 items-center justify-center text-center text-ink-muted">Not chosen yet for {fmtMonth(today)}.</p>
+            <p className="flex flex-1 items-center justify-center text-center text-ink-muted">Not chosen yet for {quarterLabel}.</p>
           )}
-
-          <div className="flex flex-wrap items-center justify-center gap-2 border-t border-line pt-3">
-            {!winner && (
-              <FormDialog label={mine ? "Change my vote" : "Vote"} title={`Vote for Employee of the Month (${fmtMonth(today)})`} triggerClassName="btn-sm">
-                <form action={castVote} className="flex flex-col gap-3">
-                  <p className="text-sm text-ink-muted">Who do you think should be Employee of the Month? Only administrators can see the votes. You can change your vote until a winner is chosen.</p>
-                  <label className="flex flex-col gap-1 text-sm font-medium">Team member
-                    <select name="nominee" required defaultValue={mine?.nominee_id ?? ""} className="h-10 rounded border border-line bg-white px-3 font-normal">
-                      <option value="" disabled>Choose a team member</option>
-                      {colleagues.rows.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}
-                    </select>
-                  </label>
-                  <label className="flex flex-col gap-1 text-sm font-medium">Why (optional)
-                    <textarea name="reason" rows={3} maxLength={300} defaultValue={mine?.reason ?? ""} className="rounded border border-line bg-white px-3 py-2 font-normal" />
-                  </label>
-                  <button className="self-start btn-primary">Save my vote</button>
-                </form>
-              </FormDialog>
-            )}
-            {mine && !winner && (
-              <>
-                <span className="text-sm text-ink-muted">You voted for {mine.name}.</span>
-                <form action={withdrawVote}><button className="btn-sm">Withdraw vote</button></form>
-              </>
-            )}
-            {winner && <span className="text-sm text-ink-muted">Voting is closed for {fmtMonth(today)}.</span>}
-            {isAdmin && (
-              <FormDialog label={`Votes (${allVotes.rows.length})`} title={`Votes for ${fmtMonth(today)}`} triggerClassName="btn-sm">
-                {ranked.length === 0 ? (
-                  <p className="text-sm text-ink-muted">No votes yet this month.</p>
-                ) : (
-                  <ol className="flex flex-col gap-4">
-                    {ranked.map(([nominee, list]) => (
-                      <li key={nominee}>
-                        <p className="font-semibold">{nominee} <span className="font-normal text-ink-muted">({list.length} {list.length === 1 ? "vote" : "votes"})</span></p>
-                        <ul className="mt-1 flex flex-col gap-1 text-sm">
-                          {list.map((v) => <li key={v.voter}><span className="font-medium">{v.voter}</span>{v.reason ? `: ${v.reason}` : ""}</li>)}
-                        </ul>
-                      </li>
-                    ))}
-                  </ol>
-                )}
-              </FormDialog>
-            )}
-          </div>
         </div>
 
         <div id="calendar" className={`${box} scroll-mt-4`}>
