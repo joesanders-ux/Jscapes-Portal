@@ -15,6 +15,7 @@ const LINKS = [
   { href: "/vans", label: "Van Compliance" },
   { href: "/equipment", label: "Equipment Maintenance" },
   { href: "/stock", label: "Stock" },
+  { href: "/weed-spraying", label: "PA6 Weed Spraying" },
   { href: "/availability", label: "Availability" },
   { href: "/shifts", label: "Shifts" },
   { href: "/policies", label: "Policies and Handbooks" },

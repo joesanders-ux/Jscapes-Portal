@@ -71,7 +71,7 @@ Built:
 - PostgreSQL migrations and a demo-data seed
 
 Not built yet: staff acknowledgement/signing of Health and Safety documents and policies,
-ServiceM8 import for Job Images, section on/off switches, SMS notifications, ServiceM8 dashboard tiles, PAE Weed Spraying Logbook and calculators.
+ServiceM8 import for Job Images, section on/off switches, SMS notifications, ServiceM8 dashboard tiles, spraying and lawn-cutting calculators (formulas still to be provided).
 
 ## Local development
 
@@ -224,3 +224,5 @@ Team availability (admins): a **Select operator** drop-down (All operators, or o
 Shifts: My shifts and All shifts (admins) now open on the month calendar by default (Week is one click away). The Planner stays one week at a time.
 
 All shifts (admins) also has the **Select operator** drop-down (All operators, or one person; Show button), kept when moving between periods and between Week and Month.
+
+PA6 Weed Spraying Logbook (migration 0041, table `spray_logs`; menu item "PA6 Weed Spraying" after Stock, visible to everyone signed in). The first version records each spraying job: date and start time, operator (always the signed-in person, taken from the session, never from the form), optional PA6 certificate number, site, weeds or reason, product with optional MAPP number, dose rate, amount of product used (ml, L, g or kg), optional water volume, area treated in m², equipment, wind (Calm, Light, Moderate, Strong, each with a plain-words description), optional temperature, and Yes/No questions for dry conditions, near water or a drain, correct PPE worn and warning signs put up. **Log a spraying** (top right) opens the pop-up form. The server requires an explanation in Notes when the wind was strong, it was not dry, spraying was near water or PPE was not worn, and rejects future dates. Records show as boxes, newest first (latest 200), each opening the full record; a box with one of those four warnings carries a "CHECK NOTES" label as well as an amber border. Filter by month and operator. Administrators only: **Download as spreadsheet (CSV)** (respects the filters; the route returns 404 to everyone else) and **Delete this record** with a note that pesticide records must be kept, so use it only for tests or mistakes. Records cannot be edited. This is a first version built without the original field list, so the fields are assumptions to confirm. The spraying and lawn-cutting calculators are not built.
