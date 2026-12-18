@@ -201,3 +201,5 @@ Van checks in the Records tab and on a vehicle's page are now boxes of equal hei
 The Van Compliance Records filter bar (Van, Month, Needs attention only, Filter, Clear) now has every box and button the same height (2.75rem) and lined up along the bottom edge.
 
 Team of the Quarter (migration 0037) replaces Employee of the Month: one team per calendar quarter (UK time, Q1 January to March and so on), chosen only by administrators on the server. Staff voting, its tables (`employee_of_month_votes` is dropped, with the votes) and its admin notifications are gone. The old `employee_of_month` table is kept untouched as a record but nothing reads it now.
+
+Stock: a new item in the menu (after Equipment Maintenance, visible to everyone signed in) opening `/stock`. It is an empty page for now, ready for its content to be decided.

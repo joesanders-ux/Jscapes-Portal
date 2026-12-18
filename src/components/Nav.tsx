@@ -14,6 +14,7 @@ const LINKS = [
   { href: "/health-safety", label: "Health and Safety" },
   { href: "/vans", label: "Van Compliance" },
   { href: "/equipment", label: "Equipment Maintenance" },
+  { href: "/stock", label: "Stock" },
   { href: "/availability", label: "Availability" },
   { href: "/shifts", label: "Shifts" },
   { href: "/policies", label: "Policies and Handbooks" },
