@@ -207,3 +207,5 @@ Stock (migration 0038, tables `stock_items` and `stock_orders`; menu item after 
 Deleting an accident report: administrators only, a **Delete** button on each report opens a confirmation pop-up ("Yes, delete this report"); it permanently removes the report, its review and signatures and any notifications about it (it cannot be undone, and is meant for test entries and mistakes). Checked on the server. Staff cannot delete anything.
 
 Pop-up forms (`FormDialog`) now start empty each time they are opened after a successful save: the form inside is re-created when the page closes the pop-up, so the answers just submitted (for example a van check) are not still there to be sent again by mistake.
+
+Error page (`src/app/(portal)/error.tsx`): if something fails while a page is in use (most often because the portal was updated while the page was open, so the old page sends a request the new version does not recognise), the person sees "Something went wrong" with Reload the page and Try again buttons and a reference, instead of a blank or broken page.
