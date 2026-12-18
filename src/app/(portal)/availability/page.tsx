@@ -8,6 +8,7 @@ import {
   isYmd, monthGridDays, startOfMonth, startOfWeek, todayLondon,
 } from "@/lib/dates";
 import { SubmitForm, type FormDay } from "./SubmitForm";
+import { MonthSelect, type MonthDay } from "./MonthSelect";
 import { cancelRequest, decideRequest, requestChange } from "./actions";
 
 type Search = { tab?: string; view?: string; date?: string; month?: string; error?: string; done?: string };
@@ -24,6 +25,7 @@ const ERRORS: Record<string, string> = {
 };
 const DONE: Record<string, string> = {
   submitted: "Availability submitted and locked. Thank you.",
+  saved: "Availability saved for the selected days, and locked. Thank you.",
   requested: "Change requested. An administrator will see it on their Dashboard and in the Change requests tab.",
   cancelled: "Request withdrawn.",
   approved: "Request approved. The days have been updated.",
@@ -121,7 +123,8 @@ function CalendarNav({ tab, view, anchor, today, title }: { tab: string; view: "
 
 function viewState(search: Search) {
   const today = todayLondon();
-  const view: "week" | "month" = search.view === "month" ? "month" : "week";
+  // The month calendar is the default view. Week is one click away.
+  const view: "week" | "month" = search.view === "week" ? "week" : "month";
   const anchor = isYmd(search.date) ? search.date : today;
   const days = view === "week" ? Array.from({ length: 7 }, (_, i) => addDays(startOfWeek(anchor), i)) : monthGridDays(anchor);
   const title = view === "week" ? `${fmtShort(days[0])} to ${fmtShort(days[6])}` : fmtMonth(anchor);
@@ -143,33 +146,25 @@ async function MineTab({ userId, search }: { userId: string; search: Search }) {
       {reminder && <ReminderBanner reminder={reminder} />}
       <CalendarNav tab="mine" view={view} anchor={anchor} today={today} title={title} />
       <Legend />
-      <p className="text-sm text-ink-muted">Days you have submitted are locked. To change them, use the Change requests tab.</p>
+      <p className="text-sm text-ink-muted">Days you have submitted are locked. To change them, use the Change requests tab.{view === "month" ? " To enter several days at once, tick them on the calendar below." : ""}</p>
 
       {view === "month" && (
-        <div role="group" aria-label={title} className="overflow-hidden rounded-lg border border-line bg-surface-raised">
-          <div className="grid grid-cols-7 border-b border-line bg-brand-soft text-center text-xs font-semibold">
-            {days.slice(0, 7).map((d) => <div key={d} className="py-2">{fmtWeekday(d)}</div>)}
-          </div>
-          <div className="grid grid-cols-7">
-            {days.map((d) => {
-              const s = statusOf(d);
-              const m = STATUS_META[s];
-              return (
-                <div key={d} className={`min-h-16 border-b border-r border-line p-1 text-xs ${inRange(d) ? "" : "bg-surface text-ink-muted"} ${d === today ? "ring-2 ring-inset ring-brand" : ""}`}>
-                  <div className="font-semibold">{fmtDayNum(d)}</div>
-                  {/* Past days nobody submitted are left blank rather than shown as Not provided. */}
-                  {inRange(d) && (d >= today || byDay.has(d)) && (
-                    <span className={`mt-1 inline-flex max-w-full items-center gap-0.5 rounded border px-1 py-0.5 ${m.classes}`} title={`${fmtShort(d)}: ${m.label}`}>
-                      <span aria-hidden="true">{m.symbol}</span>
-                      <span className="hidden truncate sm:inline">{m.label}</span>
-                      <span className="sr-only">{fmtShort(d)}: {m.label}{byDay.has(d) ? ", locked" : ""}</span>
-                    </span>
-                  )}
-                </div>
-              );
-            })}
-          </div>
-        </div>
+        <MonthSelect
+          key={anchor.slice(0, 7)}
+          title={title}
+          anchor={anchor}
+          weekdays={days.slice(0, 7).map((d) => fmtWeekday(d))}
+          days={days.map((d, i): MonthDay => {
+            const s = statusOf(d);
+            const inMonth = inRange(d);
+            return {
+              ymd: d, num: fmtDayNum(d), label: fmtShort(d), inMonth, isToday: d === today, weekend: i % 7 >= 5, status: s, saved: byDay.has(d),
+              selectable: inMonth && d >= today && d <= addDays(today, MAX_DAYS_AHEAD) && !byDay.has(d),
+              // Past days nobody submitted are left blank rather than shown as Not provided.
+              showStatus: d >= today || byDay.has(d),
+            };
+          })}
+        />
       )}
 
       {view === "week" && (

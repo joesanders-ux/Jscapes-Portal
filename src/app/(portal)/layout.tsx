@@ -1,6 +1,7 @@
 import { requireUser } from "@/lib/auth";
 import { PortalShell } from "@/components/PortalShell";
 import { sendVanDateReminders } from "@/lib/vans";
+import { sendAvailabilityPrompts } from "@/lib/availability";
 import { unreadNotificationCount, unreadNotifications } from "@/lib/shifts";
 
 export const dynamic = "force-dynamic";
@@ -10,6 +11,8 @@ export default async function PortalLayout({ children }: { children: React.React
   const user = await requireUser();
   // Van road tax / MOT / service / insurance reminders (30 and 14 days before). Never allowed to stop a page loading.
   if (user.role === "admin") await sendVanDateReminders().catch(() => {});
+  // Prompts for anyone who has not entered next month's availability (in-app, and by email if email is set up).
+  await sendAvailabilityPrompts().catch(() => {});
   const [unread, list] = await Promise.all([unreadNotificationCount(user.id), unreadNotifications(user.id)]);
   // Pre-formatted here (UK time) so the browser only has to show it.
   const fmt = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: "Europe/London" });

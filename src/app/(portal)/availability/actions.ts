@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import { db } from "@/lib/db";
 import { requireAdmin, requireUser } from "@/lib/auth";
 import { addDays, addMonths, fmtMonth, fmtShort, isYmd, todayLondon } from "@/lib/dates";
+import { completeAvailabilityPrompts } from "@/lib/availability";
 import { isStatus, MAX_DAYS_AHEAD, MAX_REQUEST_SPAN, STATUS_META, type Status } from "@/lib/availability-shared";
 
 export type SubmitState = { error?: string };
@@ -56,9 +57,38 @@ export async function submitAvailability(_prev: SubmitState, fd: FormData): Prom
     "INSERT INTO notifications (user_id, message, link) SELECT id, $2, $3 FROM users WHERE role = 'admin' AND active AND id <> $1",
     [user.id, `${user.name} submitted availability for ${fmtMonth(first)} (${n} ${n === 1 ? "day" : "days"}).`, `/availability?tab=team&view=month&date=${first}`]
   );
+  await completeAvailabilityPrompts(user.id);
   revalidatePath("/availability");
   revalidatePath("/", "layout");
   redirect(`/availability?tab=mine&date=${first}&view=month&done=submitted`);
+}
+
+/**
+ * Multi-select on the month calendar: marks every chosen day Available or Not available in one go, and locks them
+ * (days already submitted are never overwritten). Your own days only, today up to a year ahead, checked here.
+ */
+export async function setSelectedDays(_prev: SubmitState, fd: FormData): Promise<SubmitState> {
+  const user = await requireUser();
+  const status = fd.get("status");
+  if (status !== "available" && status !== "not_available") return { error: "Choose Available or Not available." };
+  const today = todayLondon();
+  const lastAllowed = addDays(today, MAX_DAYS_AHEAD);
+  const days = Array.from(new Set(fd.getAll("day").map(String)));
+  if (days.length === 0) return { error: "Select at least one day first." };
+  if (days.length > 370 || !days.every((d) => isYmd(d) && d >= today && d <= lastAllowed)) return { error: "Some of the selected days are outside the dates you can enter (today up to a year ahead). Reload the page and try again." };
+
+  const res = await db().query(
+    `INSERT INTO availability_days (user_id, day, status)
+     SELECT $1, d, $3 FROM unnest($2::date[]) AS d
+     ON CONFLICT (user_id, day) DO NOTHING`,
+    [user.id, days, status]
+  );
+  if (!res.rowCount) return { error: "Those days were already submitted, so nothing was changed." };
+  await completeAvailabilityPrompts(user.id);
+  revalidatePath("/availability");
+  revalidatePath("/", "layout");
+  const anchor = isYmd(fd.get("anchor")) ? String(fd.get("anchor")) : days.sort()[0];
+  redirect(`/availability?tab=mine&view=month&date=${anchor}&done=saved`);
 }
 
 /** Asks an administrator to change days that are already locked. Any signed-in user can ask. */
