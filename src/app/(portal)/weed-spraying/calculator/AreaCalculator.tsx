@@ -74,11 +74,19 @@ export function AreaCalculator({ mapsKey }: { mapsKey: string }) {
       setMapState("error");
       setMapError("Google refused the map key. Check that the key is correct, that Maps JavaScript API and Geocoding API are switched on, and that this website is allowed in the key's restrictions.");
     };
+    // Says which step failed and why, so a problem with the key or the network can be told apart.
+    let step = "loading Google's script";
     (async () => {
       try {
         await loadGoogleMaps(mapsKey);
         const g = (window as Win).google!;
-        await Promise.all([g.maps.importLibrary("maps"), g.maps.importLibrary("geometry"), g.maps.importLibrary("geocoding")]);
+        step = "loading the map library";
+        await g.maps.importLibrary("maps");
+        step = "loading the measuring library";
+        await g.maps.importLibrary("geometry");
+        step = "loading the postcode search library";
+        await g.maps.importLibrary("geocoding");
+        step = "drawing the map";
         if (cancelled || !mapEl.current) return;
         gRef.current = g;
         const map = new g.maps.Map(mapEl.current, {
@@ -97,11 +105,19 @@ export function AreaCalculator({ mapsKey }: { mapsKey: string }) {
           if (d && e.latLng) d.poly.getPath().push(e.latLng);
         });
         mapRef.current = map;
-        setMapState("ready");
-      } catch {
+        // If Google refused the key while the map was being made, keep that message instead of "ready".
+        setMapState((cur) => (cur === "error" ? cur : "ready"));
+      } catch (err) {
+        console.error("Area calculator map failed while " + step, err);
         if (!cancelled) {
+          const detail = err instanceof Error && err.message ? err.message : "";
           setMapState("error");
-          setMapError("The map could not be loaded. Check the internet connection and try again.");
+          setMapError(
+            `The map could not be loaded (problem ${step}${detail && detail !== "load" ? `: ${detail}` : ""}). ` +
+              (step === "loading Google's script"
+                ? "Google's map script was blocked or could not be reached. Check the internet connection, and that an ad blocker or content filter is not blocking maps.googleapis.com."
+                : "Check that Maps JavaScript API and Geocoding API are switched on for the key, and that the key allows https://staff.jscapesgls.com/*.")
+          );
         }
       }
     })();
