@@ -11,7 +11,7 @@ import { SubmitForm, type FormDay } from "./SubmitForm";
 import { MonthSelect, type MonthDay } from "./MonthSelect";
 import { cancelRequest, decideRequest, requestChange } from "./actions";
 
-type Search = { tab?: string; view?: string; date?: string; month?: string; error?: string; done?: string };
+type Search = { tab?: string; view?: string; date?: string; month?: string; operator?: string; error?: string; done?: string };
 
 const ERRORS: Record<string, string> = {
   dates: "Enter a valid start and end date.",
@@ -103,8 +103,8 @@ export default async function AvailabilityPage({ searchParams }: { searchParams:
 }
 
 /** Previous / Today / Next and the Week | Month switch, shared by the two calendar tabs. */
-function CalendarNav({ tab, view, anchor, today, title }: { tab: string; view: "week" | "month"; anchor: string; today: string; title: string }) {
-  const href = (v: string, d: string) => `/availability?tab=${tab}&view=${v}&date=${d}`;
+function CalendarNav({ tab, view, anchor, today, title, extra = "" }: { tab: string; view: "week" | "month"; anchor: string; today: string; title: string; extra?: string }) {
+  const href = (v: string, d: string) => `/availability?tab=${tab}&view=${v}&date=${d}${extra}`;
   const prev = view === "week" ? addDays(anchor, -7) : addMonths(anchor, -1);
   const next = view === "week" ? addDays(anchor, 7) : addMonths(anchor, 1);
   return (
@@ -377,7 +377,7 @@ async function TeamTab({ search }: { search: Search }) {
   const viewedMonth = startOfMonth(anchor);
   const nextMonth = view === "month" && viewedMonth >= startOfMonth(today) ? viewedMonth : addMonths(startOfMonth(today), 1);
 
-  const [people, cells, missing] = await Promise.all([
+  const [everyone, cells, missing] = await Promise.all([
     db().query<{ id: string; name: string }>("SELECT id, name FROM users WHERE active ORDER BY lower(name)"),
     db().query<{ user_id: string; day: string; status: Status; submitted_at: Date }>("SELECT user_id, day, status, submitted_at FROM availability_days WHERE day BETWEEN $1 AND $2", [days[0], days[days.length - 1]]),
     db().query<{ name: string; n: number }>(
@@ -386,6 +386,10 @@ async function TeamTab({ search }: { search: Search }) {
       [nextMonth, addMonths(nextMonth, 1)]
     ),
   ]);
+  // "Select operator": show one person, or everyone. The summary box above always covers the whole team.
+  const operator = everyone.rows.find((p) => p.id === search.operator);
+  const people = { rows: operator ? [operator] : everyone.rows };
+  const extra = operator ? `&operator=${operator.id}` : "";
   // The scroll area below is `relative` so its screen-reader-only text stays inside it instead of widening the page.
   const byKey = new Map(cells.rows.map((c) => [`${c.user_id}|${c.day}`, c.status]));
   // When each person last submitted days in the period on screen, shown under their name.
@@ -415,7 +419,21 @@ async function TeamTab({ search }: { search: Search }) {
         )}
       </section>
 
-      <CalendarNav tab="team" view={view} anchor={anchor} today={today} title={title} />
+      <form method="get" className="flex flex-wrap items-end gap-3">
+        <input type="hidden" name="tab" value="team" />
+        <input type="hidden" name="view" value={view} />
+        <input type="hidden" name="date" value={anchor} />
+        <label className="flex flex-col gap-1 text-sm font-medium">Select operator
+          <select name="operator" defaultValue={operator?.id ?? ""} className="h-11 min-w-56 rounded border border-line bg-white px-3 font-normal">
+            <option value="">All operators</option>
+            {everyone.rows.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+          </select>
+        </label>
+        <button className="btn-outline h-11">Show</button>
+        {operator && <Link href={`/availability?tab=team&view=${view}&date=${anchor}`} className="btn-outline h-11">All operators</Link>}
+      </form>
+
+      <CalendarNav tab="team" view={view} anchor={anchor} today={today} title={operator ? `${title}: ${operator.name}` : title} extra={extra} />
       <Legend />
 
       {people.rows.length === 0 ? (
@@ -464,7 +482,7 @@ async function TeamTab({ search }: { search: Search }) {
           </table>
         </div>
       )}
-      <p className="text-sm text-ink-muted">The bottom row counts how many people are Available each day.</p>
+      <p className="text-sm text-ink-muted">{operator ? `Showing ${operator.name} only.` : "The bottom row counts how many people are Available each day."}</p>
     </>
   );
 }
