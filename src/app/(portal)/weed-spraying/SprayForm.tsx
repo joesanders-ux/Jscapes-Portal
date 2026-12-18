@@ -2,7 +2,9 @@
 import { useState } from "react";
 import { useFormState, useFormStatus } from "react-dom";
 import { addSprayLog, type SprayState } from "./actions";
-import { EQUIPMENT, UNITS, WIND, type WindKey } from "@/lib/spray-shared";
+import { EQUIPMENT, UNITS, WIND, type Unit, type WindKey } from "@/lib/spray-shared";
+
+export type Prefill = { site?: string; area?: string; amount?: string; unit?: Unit; water?: string; dose?: string };
 
 const field = "h-11 rounded border border-line bg-white px-3 font-normal";
 const area = "rounded border border-line bg-white px-3 py-2 font-normal";
@@ -31,10 +33,10 @@ function YesNo({ name, legend, hint }: { name: string; legend: string; hint?: st
 }
 
 /** The PA6 weed spraying record. The server checks every rule again, so this is convenience, not security. */
-export function SprayForm({ today, operator }: { today: string; operator: string }) {
+export function SprayForm({ today, operator, prefill }: { today: string; operator: string; prefill?: Prefill }) {
   const [state, action] = useFormState<SprayState, FormData>(addSprayLog, {});
   const [wind, setWind] = useState<WindKey | "">("");
-  const [unit, setUnit] = useState("ml");
+  const [unit, setUnit] = useState<string>(prefill?.unit ?? "ml");
   return (
     <form action={action} className="flex flex-col gap-4">
       <p className="text-sm">Operator: <span className="font-semibold">{operator}</span> (you)</p>
@@ -49,7 +51,7 @@ export function SprayForm({ today, operator }: { today: string; operator: string
       </div>
 
       <label className="flex flex-col gap-1 text-sm font-medium">Site or location
-        <input name="site" required maxLength={150} placeholder="Address or site name" className={field} />
+        <input name="site" required maxLength={150} defaultValue={prefill?.site} placeholder="Address or site name" className={field} />
       </label>
       <label className="flex flex-col gap-1 text-sm font-medium">Weeds treated or reason for spraying
         <input name="target" required maxLength={150} placeholder="For example weeds in block paving" className={field} />
@@ -63,14 +65,14 @@ export function SprayForm({ today, operator }: { today: string; operator: string
           <input name="mapp_number" maxLength={30} className={field} />
         </label>
         <label className="flex flex-col gap-1 text-sm font-medium">Dose rate
-          <input name="dose_rate" required maxLength={100} placeholder="For example 6 ml per litre" className={field} />
+          <input name="dose_rate" required maxLength={100} defaultValue={prefill?.dose} placeholder="For example 6 ml per litre" className={field} />
         </label>
         <label className="flex flex-col gap-1 text-sm font-medium">Area treated (square metres)
-          <input name="area_m2" required inputMode="decimal" className={field} />
+          <input name="area_m2" required inputMode="decimal" defaultValue={prefill?.area} className={field} />
         </label>
         <div className="flex gap-2">
           <label className="flex min-w-0 flex-1 flex-col gap-1 text-sm font-medium">Product used (amount)
-            <input name="amount_used" required inputMode="decimal" className={field} />
+            <input name="amount_used" required inputMode="decimal" defaultValue={prefill?.amount} className={field} />
           </label>
           <label className="flex flex-col gap-1 text-sm font-medium">Unit
             <select name="amount_unit" value={unit} onChange={(e) => setUnit(e.target.value)} className={field}>
@@ -79,7 +81,7 @@ export function SprayForm({ today, operator }: { today: string; operator: string
           </label>
         </div>
         <label className="flex flex-col gap-1 text-sm font-medium">Water used in litres (optional)
-          <input name="water_litres" inputMode="decimal" className={field} />
+          <input name="water_litres" inputMode="decimal" defaultValue={prefill?.water} className={field} />
         </label>
         <label className="flex flex-col gap-1 text-sm font-medium">Equipment
           <select name="equipment" required defaultValue="" className={field}>

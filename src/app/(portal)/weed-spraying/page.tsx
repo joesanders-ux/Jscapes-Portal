@@ -4,11 +4,11 @@ import { db } from "@/lib/db";
 import { requireUser } from "@/lib/auth";
 import { FormDialog } from "@/components/FormDialog";
 import { fmtDmy, todayLondon } from "@/lib/dates";
-import { WIND, fmtNum, type WindKey } from "@/lib/spray-shared";
+import { WIND, fmtNum, isUnit, parseNum, type WindKey } from "@/lib/spray-shared";
 import { SprayForm } from "./SprayForm";
 import { deleteSprayLog } from "./actions";
 
-type Search = { month?: string; operator?: string; done?: string };
+type Search = { month?: string; operator?: string; done?: string; log?: string; area?: string; amount?: string; unit?: string; water?: string; dose?: string; site?: string };
 
 const DONE: Record<string, string> = {
   added: "Spraying record saved.",
@@ -39,6 +39,19 @@ export default async function WeedSprayingPage({ searchParams }: { searchParams:
   const month = /^\d{4}-(0[1-9]|1[0-2])$/.test(searchParams.month ?? "") ? `${searchParams.month}-01` : null;
   const operatorFilter = /^[0-9a-f-]{36}$/i.test(searchParams.operator ?? "") ? searchParams.operator! : null;
   const done = searchParams.done ? DONE[searchParams.done] : undefined;
+  // "Start a logbook record" in the Area calculator opens the form with its figures filled in. Everything is checked again here.
+  const openForm = searchParams.log === "1";
+  const num = (v: string | undefined, max: number) => { const n = parseNum(v ?? null, max); return n === null ? undefined : String(n); };
+  const prefill = openForm
+    ? {
+        site: (searchParams.site ?? "").slice(0, 150),
+        area: num(searchParams.area, 10_000_000),
+        amount: num(searchParams.amount, 1_000_000),
+        unit: isUnit(searchParams.unit) ? searchParams.unit : undefined,
+        water: num(searchParams.water, 1_000_000),
+        dose: (searchParams.dose ?? "").slice(0, 100),
+      }
+    : undefined;
 
   const [logs, operators] = await Promise.all([
     db().query<Log>(
@@ -62,11 +75,16 @@ export default async function WeedSprayingPage({ searchParams }: { searchParams:
         <h1 className="text-2xl font-semibold">PA6 Weed Spraying Logbook</h1>
         <div className="flex flex-wrap gap-2">
           {isAdmin && <a href={`/weed-spraying/csv${csvQuery ? `?${csvQuery}` : ""}`} className="btn-outline">Download as spreadsheet (CSV)</a>}
-          <FormDialog label="Log a spraying" title="Log a spraying" triggerClassName="btn-primary">
-            <SprayForm today={today} operator={user.name} />
+          <FormDialog label="Log a spraying" title="Log a spraying" triggerClassName="btn-primary" defaultOpen={openForm}>
+            <SprayForm today={today} operator={user.name} prefill={prefill} />
           </FormDialog>
         </div>
       </div>
+
+      <nav aria-label="Weed spraying sections" className="seg self-start">
+        <Link href="/weed-spraying" aria-current="page" className="seg-item">Logbook</Link>
+        <Link href="/weed-spraying/calculator" className="seg-item">Area calculator</Link>
+      </nav>
 
       {done && <p role="status" className="rounded border border-brand bg-brand-soft p-3 text-sm">{done}</p>}
 
