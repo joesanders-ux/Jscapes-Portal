@@ -9,7 +9,7 @@ import {
 import { APPROX, APPROX_NOTE, fmtRange, hhmm } from "@/lib/shifts-shared";
 import { saveWeek } from "./actions";
 
-type Search = { tab?: string; view?: string; date?: string; error?: string; done?: string; who?: string; day?: string; n?: string };
+type Search = { tab?: string; view?: string; date?: string; error?: string; done?: string; who?: string; day?: string; n?: string; operator?: string };
 
 type Shift = { user_id: string; day: string; start_time: string; end_time: string; published: boolean };
 
@@ -82,8 +82,8 @@ function viewState(search: Search) {
 }
 
 /** Previous / Today / Next and the Week | Month switch. */
-function CalendarNav({ tab, view, anchor, today, title, weekOnly }: { tab: string; view: "week" | "month"; anchor: string; today: string; title: string; weekOnly?: boolean }) {
-  const href = (v: string, d: string) => `/shifts?tab=${tab}&view=${v}&date=${d}`;
+function CalendarNav({ tab, view, anchor, today, title, weekOnly, extra = "" }: { tab: string; view: "week" | "month"; anchor: string; today: string; title: string; weekOnly?: boolean; extra?: string }) {
+  const href = (v: string, d: string) => `/shifts?tab=${tab}&view=${v}&date=${d}${extra}`;
   const prev = view === "week" ? addDays(anchor, -7) : addMonths(anchor, -1);
   const next = view === "week" ? addDays(anchor, 7) : addMonths(anchor, 1);
   return (
@@ -175,16 +175,33 @@ async function AllTab({ search }: { search: Search }) {
     ? Array.from({ length: 7 }, (_, i) => addDays(startOfWeek(anchor), i))
     : Array.from({ length: Number(addDays(addMonths(startOfMonth(anchor), 1), -1).slice(8)) }, (_, i) => addDays(startOfMonth(anchor), i));
   const title = view === "week" ? weekTitle(days[0]) : fmtMonth(anchor);
-  const [people, shifts] = await Promise.all([
+  const [everyone, shifts] = await Promise.all([
     db().query<{ id: string; name: string }>("SELECT id, name FROM users WHERE active ORDER BY lower(name)"),
     db().query<Shift>("SELECT user_id, day, start_time, end_time, (published_at IS NOT NULL) AS published FROM shifts WHERE day BETWEEN $1 AND $2", [days[0], days[days.length - 1]]),
   ]);
+  // "Select operator": show one person, or everyone.
+  const operator = everyone.rows.find((p) => p.id === search.operator);
+  const people = { rows: operator ? [operator] : everyone.rows };
+  const shown = operator ? shifts.rows.filter((s) => s.user_id === operator.id) : shifts.rows;
   const byKey = new Map(shifts.rows.map((s) => [`${s.user_id}|${s.day}`, s]));
-  const hidden = shifts.rows.filter((s) => !s.published).length;
+  const hidden = shown.filter((s) => !s.published).length;
 
   return (
     <>
-      <CalendarNav tab="all" view={view} anchor={anchor} today={today} title={title} />
+      <form method="get" className="flex flex-wrap items-end gap-3">
+        <input type="hidden" name="tab" value="all" />
+        <input type="hidden" name="view" value={view} />
+        <input type="hidden" name="date" value={anchor} />
+        <label className="flex flex-col gap-1 text-sm font-medium">Select operator
+          <select name="operator" defaultValue={operator?.id ?? ""} className="h-11 min-w-56 rounded border border-line bg-white px-3 font-normal">
+            <option value="">All operators</option>
+            {everyone.rows.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+          </select>
+        </label>
+        <button className="btn-outline h-11">Show</button>
+        {operator && <Link href={`/shifts?tab=all&view=${view}&date=${anchor}`} className="btn-outline h-11">All operators</Link>}
+      </form>
+      <CalendarNav tab="all" view={view} anchor={anchor} today={today} title={operator ? `${title}: ${operator.name}` : title} extra={operator ? `&operator=${operator.id}` : ""} />
       <ul className="flex flex-wrap gap-3 text-sm" aria-label="Key">
         <li className="rounded-full border border-brand-text bg-brand-soft px-2.5 py-0.5 font-semibold text-brand-text"><span aria-hidden="true">●</span> Published (staff can see it)</li>
         <li className="rounded-full border border-warn bg-white px-2.5 py-0.5 font-semibold text-warn"><span aria-hidden="true">◌</span> Hidden (admins only)</li>

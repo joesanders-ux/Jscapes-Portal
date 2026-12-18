@@ -222,3 +222,5 @@ Availability prompts and month view (migration 0040, table `availability_prompts
 Team availability (admins): a **Select operator** drop-down (All operators, or one person) with a Show button filters the grid to that person; Previous / Today / Next and Week / Month keep the choice. The "who has not entered next month" box above always covers the whole team. The month view is the default (no `view` in the address means month).
 
 Shifts: My shifts and All shifts (admins) now open on the month calendar by default (Week is one click away). The Planner stays one week at a time.
+
+All shifts (admins) also has the **Select operator** drop-down (All operators, or one person; Show button), kept when moving between periods and between Week and Month.
