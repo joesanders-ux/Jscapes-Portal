@@ -296,7 +296,7 @@ async function RequestsTab({ userId, isAdmin }: { userId: string; isAdmin: boole
 
       <section aria-labelledby="new-request" className="flex flex-col gap-3">
         <h2 id="new-request" className="text-xl font-semibold">Ask for a change</h2>
-        <p className="text-sm text-ink-muted">Use this to change days you have already submitted. An administrator is told on their Dashboard and decides. Up to {MAX_REQUEST_SPAN + 1} days per request.</p>
+        <p className="text-sm text-ink-muted">An Administrator will review and action where necessary</p>
         <form action={requestChange} className="grid gap-3 rounded-lg border border-line bg-surface-raised p-4 sm:grid-cols-3">
           <label className="flex flex-col gap-1 text-sm font-medium">From
             <input type="date" name="from" required min={today} max={addDays(today, MAX_DAYS_AHEAD)} defaultValue={today} className={field} />
