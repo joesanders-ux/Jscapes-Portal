@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useId, useRef, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 
 /**
@@ -31,11 +31,17 @@ export function FormDialog({ label, title, defaultOpen = false, triggerClassName
 }) {
   const ref = useRef<HTMLDialogElement>(null);
   const labelId = useId();
+  // Counts how many times the page has closed this pop-up after a successful save. The form inside is keyed on it, so it
+  // comes back empty the next time it is opened, rather than still showing the answers that were just submitted.
+  const [saved, setSaved] = useState(0);
   useEffect(() => {
     const d = ref.current;
     if (!d) return;
     if (defaultOpen && !d.open) d.showModal();
-    if (!defaultOpen && d.open) d.close();
+    if (!defaultOpen && d.open) {
+      d.close();
+      setSaved((n) => n + 1);
+    }
   });
   return (
     <>
@@ -47,7 +53,7 @@ export function FormDialog({ label, title, defaultOpen = false, triggerClassName
         onClick={(e) => { if (e.target === e.currentTarget) e.currentTarget.close(); }}
       >
         <span id={labelId} className="sr-only">{title}</span>
-        <Frame title={title} onClose={() => ref.current?.close()}>{children}</Frame>
+        <Frame key={saved} title={title} onClose={() => ref.current?.close()}>{children}</Frame>
       </dialog>
     </>
   );
