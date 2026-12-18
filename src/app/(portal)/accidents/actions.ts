@@ -149,3 +149,26 @@ export async function submitReview(reportId: string, _prev: ReviewState, fd: For
   revalidatePath("/", "layout");
   redirect(`${PAGE}?done=reviewed&n=${Date.now()}`);
 }
+
+/**
+ * Admin only: permanently delete one accident report, with its review, the signatures and any notifications about it.
+ * This exists for test entries and mistakes. It cannot be undone, so the page asks for confirmation first.
+ */
+export async function deleteAccidentReport(reportId: string) {
+  await requireAdmin();
+  if (!/^[0-9a-f-]{36}$/i.test(reportId)) redirect(`${PAGE}`);
+  const client = await db().connect();
+  try {
+    await client.query("BEGIN");
+    await client.query("DELETE FROM notifications WHERE ref_id = $1", [reportId]);
+    await client.query("DELETE FROM accident_reports WHERE id = $1", [reportId]); // the review and its signatures go with it
+    await client.query("COMMIT");
+  } catch (e) {
+    await client.query("ROLLBACK");
+    throw e;
+  } finally {
+    client.release();
+  }
+  revalidatePath("/", "layout");
+  redirect(`${PAGE}?done=deleted`);
+}

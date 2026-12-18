@@ -4,6 +4,7 @@ import { FormDialog } from "@/components/FormDialog";
 import { PERSON_TYPES, type Outcome, type PersonType, type ReportedFor } from "@/lib/accidents-shared";
 import { AccidentForm } from "./AccidentForm";
 import { ReviewForm } from "./ReviewForm";
+import { deleteAccidentReport } from "./actions";
 
 type Report = {
   id: string; occurred_at: Date; location: string; person_name: string; person_type: PersonType; description: string;
@@ -15,6 +16,7 @@ type Report = {
 const DONE: Record<string, string> = {
   reported: "Accident report submitted. An administrator has been told.",
   reviewed: "Review completed and saved with the report.",
+  deleted: "The report was deleted.",
 };
 const ERRORS: Record<string, string> = { missing: "That report no longer exists, or it was already reviewed." };
 
@@ -151,10 +153,20 @@ export default async function AccidentsPage({ searchParams }: { searchParams: { 
                     </section>
                   );
                 })()}
-                {isAdmin && !r.reviewed_at && (
-                  <div className="mt-3">
-                    <FormDialog label="Review" title="Accidents and reporting review" triggerClassName="btn-outline btn-sm">
-                      <ReviewForm reportId={r.id} now={nowLondon()} reviewer={user.name} />
+                {isAdmin && (
+                  <div className="mt-3 flex flex-wrap gap-2">
+                    {!r.reviewed_at && (
+                      <FormDialog label="Review" title="Accidents and reporting review" triggerClassName="btn-outline btn-sm">
+                        <ReviewForm reportId={r.id} now={nowLondon()} reviewer={user.name} />
+                      </FormDialog>
+                    )}
+                    <FormDialog label={<>Delete<span className="sr-only"> this report</span></>} title="Delete this report?" triggerClassName="btn-outline btn-sm">
+                      <p className="mb-3 text-sm">
+                        This permanently deletes the report, its review and signatures, and any notifications about it. It cannot be undone. Use it for test entries or mistakes only, because accident reports are a safety record.
+                      </p>
+                      <form action={deleteAccidentReport.bind(null, r.id)}>
+                        <button className="btn-primary">Yes, delete this report</button>
+                      </form>
                     </FormDialog>
                   </div>
                 )}
