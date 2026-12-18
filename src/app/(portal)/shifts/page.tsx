@@ -75,7 +75,8 @@ export default async function ShiftsPage({ searchParams }: { searchParams: Searc
 
 function viewState(search: Search) {
   const today = todayLondon();
-  const view: "week" | "month" = search.view === "month" ? "month" : "week";
+  // The month calendar is the default view. Week is one click away. (The Planner is always one week at a time.)
+  const view: "week" | "month" = search.view === "week" ? "week" : "month";
   const anchor = isYmd(search.date) ? search.date : today;
   return { today, view, anchor };
 }
