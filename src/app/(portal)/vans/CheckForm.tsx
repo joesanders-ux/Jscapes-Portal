@@ -2,7 +2,7 @@
 import { useState } from "react";
 import { useFormState, useFormStatus } from "react-dom";
 import { submitVanCheck, type CheckState } from "./actions";
-import { CHECK_ITEMS, CONDITIONS, type ConditionKey } from "@/lib/vans-shared";
+import { CHECK_ITEMS, CONDITIONS, MAX_VAN_PHOTOS, type ConditionKey } from "@/lib/vans-shared";
 
 type VanOption = { id: string; label: string };
 
@@ -103,6 +103,11 @@ export function CheckForm({ vans, defaultVan, from }: { vans: VanOption[]; defau
       <label className="flex flex-col gap-1 text-sm font-medium">
         Notes {notesRequired ? "(required: say what needs attention)" : "(optional)"}
         <textarea name="notes" required={notesRequired} rows={3} maxLength={2000} className={field} />
+      </label>
+
+      <label className="flex flex-col gap-1 text-sm font-medium">Add photos if applicable
+        <span className="text-xs font-normal text-ink-muted">Up to {MAX_VAN_PHOTOS} photos, JPEG, PNG or WebP.</span>
+        <input type="file" name="photos" accept="image/jpeg,image/png,image/webp" multiple className={field} />
       </label>
 
       {state.error && <p role="alert" className="rounded border border-danger bg-white p-3 text-sm text-danger">{state.error}</p>}

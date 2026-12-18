@@ -3,6 +3,7 @@ import { CHECK_ITEMS, CONDITIONS, type ConditionKey } from "@/lib/vans-shared";
 
 export type CheckRow = {
   id: string; checked_at: Date; registration: string; description: string; checked_by: string | null; condition: ConditionKey; notes: string; flagged: boolean;
+  images: { id: string; name: string }[];
   [k: string]: unknown;
 };
 
@@ -11,7 +12,9 @@ export const CHECK_SELECT = `
   SELECT c.id, c.checked_at, v.registration, v.description, u.name AS checked_by, c.condition, c.notes,
          c.oil_ok, c.oil_note, c.tyres_ok, c.tyres_note, c.lights_ok, c.lights_note,
          c.dashboard_ok, c.dashboard_note, c.clean_ok, c.clean_note,
-         (c.condition <> 'compliant' OR NOT (c.oil_ok AND c.tyres_ok AND c.lights_ok AND c.dashboard_ok AND c.clean_ok)) AS flagged
+         (c.condition <> 'compliant' OR NOT (c.oil_ok AND c.tyres_ok AND c.lights_ok AND c.dashboard_ok AND c.clean_ok)) AS flagged,
+         (SELECT COALESCE(json_agg(json_build_object('id', im.id, 'name', im.original_filename) ORDER BY im.created_at), '[]')
+            FROM van_check_images im WHERE im.check_id = c.id) AS images
     FROM van_checks c
     JOIN vans v ON v.id = c.van_id
     LEFT JOIN users u ON u.id = c.checked_by`;
@@ -48,6 +51,7 @@ export function CheckCard({ c, showVan = true }: { c: CheckRow; showVan?: boolea
             {c.checked_by && <span className="text-sm text-ink-muted">Checked by {c.checked_by}</span>}
             <ConditionBadge condition={c.condition} />
             {c.flagged && <span className="rounded bg-warn px-2 py-0.5 text-xs font-bold text-white">NEEDS ATTENTION</span>}
+            {c.images.length > 0 && <span className="text-sm text-ink-muted">{c.images.length} {c.images.length === 1 ? "photo" : "photos"}</span>}
             <span className="mt-auto pt-1 text-sm text-brand-text underline">View check<span className="sr-only">: {vanLabel(c)}, {when}</span></span>
           </>
         }
@@ -73,6 +77,19 @@ export function CheckCard({ c, showVan = true }: { c: CheckRow; showVan?: boolea
           })}
         </ul>
         {c.notes && <p className="mt-3 whitespace-pre-line text-sm"><span className="font-semibold">Notes:</span> {c.notes}</p>}
+        {c.images.length > 0 && (
+          <ul className="mt-3 flex flex-wrap gap-3" aria-label="Photos added to this check">
+            {c.images.map((im, n) => (
+              <li key={im.id}>
+                <a href={`/vans/image/${im.id}`} target="_blank" rel="noopener noreferrer" className="block overflow-hidden rounded border border-line bg-white">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img src={`/vans/image/${im.id}?size=thumb`} alt={`Photo ${n + 1} of ${c.images.length} added to the check for ${c.registration}`} loading="lazy" decoding="async" className="h-28 w-36 object-cover" />
+                  <span className="sr-only"> (opens full size in a new tab)</span>
+                </a>
+              </li>
+            ))}
+          </ul>
+        )}
       </FormDialog>
     </li>
   );

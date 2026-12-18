@@ -18,3 +18,6 @@ export const CONDITIONS = {
 } as const;
 export type ConditionKey = keyof typeof CONDITIONS;
 export const isCondition = (v: unknown): v is ConditionKey => typeof v === "string" && v in CONDITIONS;
+
+/** Photos that can be added to one van check. */
+export const MAX_VAN_PHOTOS = 5;

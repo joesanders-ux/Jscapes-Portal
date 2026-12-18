@@ -3,7 +3,11 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { db } from "@/lib/db";
 import { requireAdmin, requireUser } from "@/lib/auth";
-import { CHECK_ITEMS, isCondition } from "@/lib/vans-shared";
+import { randomUUID } from "node:crypto";
+import { CHECK_ITEMS, MAX_VAN_PHOTOS, isCondition } from "@/lib/vans-shared";
+import { processImage, type ProcessedImage } from "@/lib/job-images";
+import { MAX_IMAGE_BYTES, MAX_UPLOAD_BYTES } from "@/lib/job-images-shared";
+import { deleteFile, saveFile, storageConfigured } from "@/lib/storage";
 import { isDateKind, isValidDate } from "@/lib/van-dates-shared";
 import { sendVanDateReminders } from "@/lib/vans";
 
@@ -37,17 +41,58 @@ export async function submitVanCheck(_prev: CheckState, fd: FormData): Promise<C
   const notes = String(fd.get("notes") ?? "").trim().slice(0, 2000);
   if (condition !== "compliant" && !notes) return { error: "Add a note explaining what needs attention." };
 
-  await db().query(
-    `INSERT INTO van_checks (van_id, checked_by, oil_ok, oil_note, tyres_ok, tyres_note, lights_ok, lights_note,
-                             dashboard_ok, dashboard_note, clean_ok, clean_note, condition, notes)
-     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)`,
-    [
-      vanId, user.id,
-      answers.oil_ok, answers.oil_note, answers.tyres_ok, answers.tyres_note, answers.lights_ok, answers.lights_note,
-      answers.dashboard_ok, answers.dashboard_note, answers.clean_ok, answers.clean_note,
-      condition, notes,
-    ]
-  );
+  // Photos: each is decoded to make sure it really is a picture. Nothing is saved unless every photo and the whole check are fine.
+  const files = fd.getAll("photos").filter((f): f is File => f instanceof File && f.size > 0);
+  const photos: ProcessedImage[] = [];
+  if (files.length > 0) {
+    if (!storageConfigured()) return { error: "Photos cannot be uploaded yet because file storage is not set up. Submit the check without photos, or ask an administrator." };
+    if (files.length > MAX_VAN_PHOTOS) return { error: `You can add up to ${MAX_VAN_PHOTOS} photos to a check.` };
+    if (files.reduce((n, f) => n + f.size, 0) > MAX_UPLOAD_BYTES) return { error: `Those photos are too large together (the limit is ${MAX_UPLOAD_BYTES / 1024 / 1024} MB).` };
+    for (const f of files) {
+      const p = await processImage(f);
+      if ("error" in p) {
+        return { error: p.error === "toobig" ? `"${f.name}" is too large. The limit is ${MAX_IMAGE_BYTES / 1024 / 1024} MB per photo.` : `"${f.name}" is not a usable JPEG, PNG or WebP image. Nothing was submitted.` };
+      }
+      photos.push(p);
+    }
+  }
+
+  const saved: string[] = [];
+  const client = await db().connect();
+  try {
+    await client.query("BEGIN");
+    const check = await client.query<{ id: string }>(
+      `INSERT INTO van_checks (van_id, checked_by, oil_ok, oil_note, tyres_ok, tyres_note, lights_ok, lights_note,
+                               dashboard_ok, dashboard_note, clean_ok, clean_note, condition, notes)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14) RETURNING id`,
+      [
+        vanId, user.id,
+        answers.oil_ok, answers.oil_note, answers.tyres_ok, answers.tyres_note, answers.lights_ok, answers.lights_note,
+        answers.dashboard_ok, answers.dashboard_note, answers.clean_ok, answers.clean_note,
+        condition, notes,
+      ]
+    );
+    for (const img of photos) {
+      const key = `${randomUUID()}.${img.contentType === "image/png" ? "png" : img.contentType === "image/webp" ? "webp" : "jpg"}`;
+      const thumbKey = `${randomUUID()}.jpg`;
+      await saveFile(key, img.buf);
+      saved.push(key);
+      await saveFile(thumbKey, img.thumb);
+      saved.push(thumbKey);
+      await client.query(
+        `INSERT INTO van_check_images (check_id, original_filename, content_type, size_bytes, width, height, storage_key, thumb_key)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
+        [check.rows[0].id, img.name, img.contentType, img.buf.length, img.width, img.height, key, thumbKey]
+      );
+    }
+    await client.query("COMMIT");
+  } catch (err) {
+    await client.query("ROLLBACK");
+    for (const k of saved) await deleteFile(k); // don't leave orphan files behind
+    throw err;
+  } finally {
+    client.release();
+  }
   revalidatePath("/vans", "layout");
   revalidatePath("/");
   // Checks submitted from a vehicle's own page (administrators only) go back to it.
