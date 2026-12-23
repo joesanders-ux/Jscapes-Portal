@@ -17,3 +17,13 @@ export function parseQty(raw: FormDataEntryValue | null, opts: { min: number }):
   const n = Number(s);
   return n >= opts.min && n <= 1_000_000 ? n : null;
 }
+
+/** The stock categories, each with its own tab. Items must be in one of these when added or changed. */
+export const STOCK_CATEGORIES = [
+  { key: "disposables", label: "Disposables" },
+  { key: "raw-materials", label: "Raw Materials" },
+  { key: "ppe", label: "PPE" },
+  { key: "equipment-consumables", label: "Equipment consumables" },
+] as const;
+export const CATEGORY_LABELS: string[] = STOCK_CATEGORIES.map((c) => c.label);
+export const isCategory = (v: string) => CATEGORY_LABELS.includes(v);

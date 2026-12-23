@@ -1,6 +1,7 @@
 "use client";
 import { useState } from "react";
 import { useFormState, useFormStatus } from "react-dom";
+import { STOCK_CATEGORIES } from "@/lib/stock-shared";
 import { removeItem, requestOrder, saveItem, setQuantity, type StockState } from "./actions";
 
 const field = "h-11 rounded border border-line bg-white px-3 font-normal";
@@ -13,7 +14,7 @@ const ErrorLine = ({ error }: { error?: string }) =>
   error ? <p role="alert" className="rounded border border-danger bg-white p-3 text-sm text-danger">{error}</p> : null;
 
 /** Add an item (no `item`) or change one's details. The quantity is set on adding; afterwards use Update quantity. */
-export function ItemForm({ item, categories }: { item?: { id: string; name: string; category: string; unit: string; notes: string }; categories: string[] }) {
+export function ItemForm({ item, defaultCategory }: { item?: { id: string; name: string; category: string; unit: string; notes: string }; defaultCategory?: string }) {
   const [state, action] = useFormState<StockState, FormData>(saveItem.bind(null, item?.id), {});
   return (
     <div className="flex flex-col gap-3">
@@ -22,9 +23,13 @@ export function ItemForm({ item, categories }: { item?: { id: string; name: stri
         <input name="name" required maxLength={100} defaultValue={item?.name} placeholder="For example 2-stroke fuel mix" className={field} />
       </label>
       <div className="grid gap-3 sm:grid-cols-2">
-        <label className="flex flex-col gap-1 text-sm font-medium">Category (optional)
-          <input name="category" list="stock-categories" maxLength={60} defaultValue={item?.category} placeholder="For example Fuel" className={field} />
-          <datalist id="stock-categories">{categories.map((c) => <option key={c} value={c} />)}</datalist>
+        <label className="flex flex-col gap-1 text-sm font-medium">Category
+          <select name="category" required defaultValue={item?.category ?? defaultCategory ?? ""} className={field}>
+            <option value="" disabled>Choose a category</option>
+            {STOCK_CATEGORIES.map((c) => <option key={c.key} value={c.label}>{c.label}</option>)}
+            {/* An older category typed in before the four tabs existed stays selectable until it is changed. */}
+            {item && item.category !== "" && !STOCK_CATEGORIES.some((c) => c.label === item.category) && <option value={item.category}>{item.category} (older category)</option>}
+          </select>
         </label>
         <label className="flex flex-col gap-1 text-sm font-medium">Counted in (optional)
           <input name="unit" maxLength={30} defaultValue={item?.unit} placeholder="litres, bags, boxes" className={field} />
@@ -66,7 +71,7 @@ export function QuantityForm({ id, name, quantity, unit }: { id: string; name: s
 }
 
 /** Ask for an order of a listed item, or of something not on the list. */
-export function OrderForm({ items, defaultItem }: { items: { id: string; label: string }[]; defaultItem?: string }) {
+export function OrderForm({ items, defaultItem }: { items: { id: string; label: string; category: string }[]; defaultItem?: string }) {
   const [state, action] = useFormState<StockState, FormData>(requestOrder, {});
   const [choice, setChoice] = useState(defaultItem ?? (items.length ? "" : "other"));
   return (
@@ -74,7 +79,11 @@ export function OrderForm({ items, defaultItem }: { items: { id: string; label: 
       <label className="flex flex-col gap-1 text-sm font-medium">Item
         <select name="item" required value={choice} onChange={(e) => setChoice(e.target.value)} className={field}>
           <option value="" disabled>Choose an item</option>
-          {items.map((i) => <option key={i.id} value={i.id}>{i.label}</option>)}
+          {Array.from(new Set(items.map((i) => i.category))).map((cat) => (
+            <optgroup key={cat} label={cat || "Other"}>
+              {items.filter((i) => i.category === cat).map((i) => <option key={i.id} value={i.id}>{i.label}</option>)}
+            </optgroup>
+          ))}
           <option value="other">Something not on the list</option>
         </select>
       </label>

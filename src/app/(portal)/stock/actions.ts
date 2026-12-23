@@ -3,16 +3,18 @@ import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { db } from "@/lib/db";
 import { requireAdmin, requireUser } from "@/lib/auth";
-import { fmtQty, parseQty } from "@/lib/stock-shared";
+import { STOCK_CATEGORIES, fmtQty, isCategory, parseQty } from "@/lib/stock-shared";
 
 export type StockState = { error?: string };
 
 const uuid = (s: unknown): s is string => typeof s === "string" && /^[0-9a-f-]{36}$/i.test(s);
 const text = (fd: FormData, key: string, max: number) => String(fd.get(key) ?? "").trim().slice(0, max);
-const done = (what: string, tab = "stock") => {
+const done = (what: string, tab = "all") => {
   revalidatePath("/stock");
   redirect(`/stock?tab=${tab}&done=${what}`);
 };
+/** The tab that shows an item's category, so a save lands back where the person was working. */
+const tabFor = (category: string | undefined) => STOCK_CATEGORIES.find((c) => c.label === category)?.key ?? (category ? "other" : "all");
 const isDuplicate = (e: unknown) => (e as { code?: string }).code === "23505";
 
 // Everyone signed in can see the list and ask for an order. Adding, changing and removing items, and working through
@@ -27,6 +29,13 @@ export async function saveItem(id: string | undefined, _prev: StockState, fd: Fo
   const unit = text(fd, "unit", 30);
   const notes = text(fd, "notes", 300);
   if (!name) return { error: "Enter the item's name." };
+  // One of the four categories. When changing an item that still has an older free-text category, that same value may stay.
+  let categoryOk = isCategory(category);
+  if (!categoryOk && id !== undefined && category !== "") {
+    const cur = await db().query<{ category: string }>("SELECT category FROM stock_items WHERE id = $1", [id]);
+    categoryOk = cur.rows[0]?.category === category;
+  }
+  if (!categoryOk) return { error: "Choose a category." };
   const qty = parseQty(fd.get("quantity"), { min: 0 });
   if (id === undefined && qty === null) return { error: "Enter how many are in stock now (0 or more, up to 2 decimal places)." };
   try {
@@ -40,7 +49,8 @@ export async function saveItem(id: string | undefined, _prev: StockState, fd: Fo
     if (isDuplicate(e)) return { error: "There is already an item with that name." };
     throw e;
   }
-  done(id === undefined ? "added" : "saved");
+  // Back to the tab for the item's category, so it can be seen straight away.
+  done(id === undefined ? "added" : "saved", tabFor(category));
   return {};
 }
 
@@ -50,9 +60,9 @@ export async function setQuantity(id: string, _prev: StockState, fd: FormData): 
   if (!uuid(id)) return { error: "That item no longer exists." };
   const qty = parseQty(fd.get("quantity"), { min: 0 });
   if (qty === null) return { error: "Enter how many are in stock now (0 or more, up to 2 decimal places)." };
-  const r = await db().query("UPDATE stock_items SET quantity = $2, updated_by = $3, updated_at = now() WHERE id = $1", [id, qty, admin.id]);
+  const r = await db().query<{ category: string }>("UPDATE stock_items SET quantity = $2, updated_by = $3, updated_at = now() WHERE id = $1 RETURNING category", [id, qty, admin.id]);
   if (r.rowCount === 0) return { error: "That item no longer exists." };
-  done("quantity");
+  done("quantity", tabFor(r.rows[0].category));
   return {};
 }
 
@@ -60,8 +70,8 @@ export async function setQuantity(id: string, _prev: StockState, fd: FormData): 
 export async function removeItem(id: string) {
   await requireAdmin();
   if (!uuid(id)) return;
-  await db().query("DELETE FROM stock_items WHERE id = $1", [id]);
-  done("removed");
+  const r = await db().query<{ category: string }>("DELETE FROM stock_items WHERE id = $1 RETURNING category", [id]);
+  done("removed", tabFor(r.rows[0]?.category));
 }
 
 /** Anyone signed in: ask for an order, of a listed item or of something not on the list. Admins are notified. */
