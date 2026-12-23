@@ -2,6 +2,8 @@ import { requireUser } from "@/lib/auth";
 import { PortalShell } from "@/components/PortalShell";
 import { sendVanDateReminders } from "@/lib/vans";
 import { sendAvailabilityPrompts } from "@/lib/availability";
+import { UpdateNotice } from "@/components/UpdateNotice";
+import { BUILD_ID } from "@/lib/build-id";
 import { unreadNotificationCount, unreadNotifications } from "@/lib/shifts";
 
 export const dynamic = "force-dynamic";
@@ -17,5 +19,10 @@ export default async function PortalLayout({ children }: { children: React.React
   // Pre-formatted here (UK time) so the browser only has to show it.
   const fmt = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: "Europe/London" });
   const notifications = list.map((n) => ({ id: n.id, message: n.message, link: n.link, when: fmt.format(n.created_at), completed: n.completed }));
-  return <PortalShell user={user} unread={unread} notifications={notifications}>{children}</PortalShell>;
+  return (
+    <>
+      <PortalShell user={user} unread={unread} notifications={notifications}>{children}</PortalShell>
+      <UpdateNotice buildId={BUILD_ID} />
+    </>
+  );
 }
