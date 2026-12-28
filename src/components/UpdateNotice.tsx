@@ -9,6 +9,8 @@ import { useEffect, useState } from "react";
 export function UpdateNotice({ buildId }: { buildId: string }) {
   const [stale, setStale] = useState(false);
   useEffect(() => {
+    // The error page reads this to tell "the portal was updated" apart from a real fault.
+    (window as unknown as { __portalBuild?: string }).__portalBuild = buildId;
     if (buildId === "dev") return;
     let stopped = false;
     async function check() {
