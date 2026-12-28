@@ -19,6 +19,7 @@ const LINKS = [
   { href: "/availability", label: "Availability" },
   { href: "/shifts", label: "Shifts" },
   { href: "/policies", label: "Policies and Handbooks" },
+  { href: "/training", label: "SOP & Training" },
   { href: "/job-images", label: "Job Images" },
 ];
 
