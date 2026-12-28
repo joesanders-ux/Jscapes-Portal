@@ -29,8 +29,8 @@ const LINKS = [
  * The light-green focus ring keeps keyboard focus visible on the dark background.
  */
 export function Nav({ user, unread, notifications }: { user: SessionUser; unread: number; notifications: MenuNotification[] }) {
-  // Timesheets and Settings are for administrators only. Settings sits with the person's name at the bottom, not in the list.
-  const links = user.role === "admin" ? [...LINKS, { href: "/timesheets", label: "Timesheets" }, { href: "/manager", label: "Manager Dashboard" }] : LINKS;
+  // Lawn Calculator, Timesheets, Manager Dashboard and Settings are for administrators only. Settings sits with the person's name at the bottom, not in the list.
+  const links = user.role === "admin" ? [...LINKS, { href: "/lawn-calculator", label: "Lawn Calculator" }, { href: "/timesheets", label: "Timesheets" }, { href: "/manager", label: "Manager Dashboard" }] : LINKS;
   const settings = user.role === "admin" ? { href: "/settings/users", label: "Settings" } : undefined;
   const userLabel = `${user.name} (${user.role === "admin" ? "Admin" : "Staff"})`;
 
