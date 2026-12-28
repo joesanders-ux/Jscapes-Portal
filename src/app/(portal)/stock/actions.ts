@@ -40,7 +40,12 @@ export async function saveItem(id: string | undefined, _prev: StockState, fd: Fo
   if (id === undefined && qty === null) return { error: "Enter how many are in stock now (0 or more, up to 2 decimal places)." };
   try {
     if (id === undefined) {
-      await db().query("INSERT INTO stock_items (name, category, unit, quantity, notes, updated_by) VALUES ($1, $2, $3, $4, $5, $6)", [name, category, unit, qty, notes, admin.id]);
+      // The starting quantity is the item's first stock count, so reports can work from it.
+      await db().query(
+        `WITH i AS (INSERT INTO stock_items (name, category, unit, quantity, notes, updated_by) VALUES ($1, $2, $3, $4::numeric, $5, $6::uuid) RETURNING id, quantity)
+         INSERT INTO stock_counts (item_id, quantity, kind, counted_by) SELECT id, quantity, 'initial', $6::uuid FROM i`,
+        [name, category, unit, qty, notes, admin.id]
+      );
     } else {
       const r = await db().query("UPDATE stock_items SET name = $2, category = $3, unit = $4, notes = $5, updated_by = $6, updated_at = now() WHERE id = $1", [id, name, category, unit, notes, admin.id]);
       if (r.rowCount === 0) return { error: "That item no longer exists." };
@@ -60,7 +65,12 @@ export async function setQuantity(id: string, _prev: StockState, fd: FormData): 
   if (!uuid(id)) return { error: "That item no longer exists." };
   const qty = parseQty(fd.get("quantity"), { min: 0 });
   if (qty === null) return { error: "Enter how many are in stock now (0 or more, up to 2 decimal places)." };
-  const r = await db().query<{ category: string }>("UPDATE stock_items SET quantity = $2, updated_by = $3, updated_at = now() WHERE id = $1 RETURNING category", [id, qty, admin.id]);
+  // Setting the quantity is a stock count: it is recorded with the date so the Stock report can show usage between counts.
+  const r = await db().query<{ category: string }>(
+    `WITH u AS (UPDATE stock_items SET quantity = $2::numeric, updated_by = $3::uuid, updated_at = now() WHERE id = $1::uuid RETURNING id, quantity, category)
+     INSERT INTO stock_counts (item_id, quantity, kind, counted_by) SELECT id, quantity, 'count', $3::uuid FROM u RETURNING (SELECT category FROM u) AS category`,
+    [id, qty, admin.id]
+  );
   if (r.rowCount === 0) return { error: "That item no longer exists." };
   done("quantity", tabFor(r.rows[0].category));
   return {};

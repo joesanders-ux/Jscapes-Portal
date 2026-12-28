@@ -72,6 +72,7 @@ export default async function StockPage({ searchParams }: { searchParams: Search
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-2xl font-semibold">Stock</h1>
         <div className="flex flex-wrap gap-2">
+          {isAdmin && <Link href="/stock/report" className="btn-outline">Generate report</Link>}
           {isAdmin && (
             <FormDialog label="Add item" title="Add a stock item" triggerClassName="btn-outline">
               <ItemForm defaultCategory={catTab?.label} />
