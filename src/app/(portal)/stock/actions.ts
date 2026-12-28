@@ -91,7 +91,7 @@ export async function requestOrder(_prev: StockState, fd: FormData): Promise<Sto
     itemRef = itemId;
     name = item.rows[0].name;
   } else if (!name) {
-    return { error: "Choose an item, or enter the name of what is needed." };
+    return { error: itemId === "other" ? "Enter the name of what is needed." : "Choose an item from the list, or Something not on the list." };
   }
 
   // One statement: the request and the admins' notification are saved together.

@@ -237,3 +237,5 @@ Stock categories (migration 0042; changes the Stock page). Items now belong to o
 
 Error page detail (`src/app/(portal)/error.tsx`). When a page fails, the page now checks `/api/version` against the version the page was loaded with (set by `UpdateNotice` as `window.__portalBuild`): if they differ it says plainly that the portal was updated and to reload. Otherwise it keeps the general wording. It also prints the technical detail in small print ("Details for support: ...", with the reference when there is one) and logs the error to the browser console, so a real fault can be told apart from a stale page and tracked down.
 
+Stock order requests: searchable item list. The "Request an order" pop-up now has a "Search the stock list" box (matches name or category) above a scrolling list of radio buttons grouped as before with the category shown under each name, plus "Something not on the list" at the end (which asks for the name). The chosen item is sent from a hidden field, so it is still sent if a later search hides it. An item requested with its own Request button is listed first and pre-selected. The server checks the choice again as before.
+
