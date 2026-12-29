@@ -259,3 +259,5 @@ Choices made where the sheet did not give an exact day (change them in the RULES
 
 SOP & Training: fourth tab **Company Procedures** (migration 0045 widens the allowed sections to include `procedures`). It works exactly like GHL, ServiceM8 and Portal: everyone can watch and read, only administrators add, edit and delete. Sections are listed in `TRAINING_SECTIONS` in `src/lib/training-shared.ts`; a new section also needs its key added to the `training_items_section_check` constraint in a new migration.
 
+Dashboard spacing fix: after the repeating reminders were added, the Calendar box's "Coming up" list (8 lines, mostly Sunday admin tasks) made it much taller than the Team of the Quarter box beside it, and the boxes in a row are stretched to the same height, which left a large empty space at the bottom of the shorter box. "Coming up" now shows at most 5 lines, and several admin tasks on the same day are shown as one line ("5 admin tasks", with the names in a tooltip and for screen readers). The full list is still on the Calendar page.
+

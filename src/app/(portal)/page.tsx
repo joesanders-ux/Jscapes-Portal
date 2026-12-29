@@ -75,7 +75,23 @@ export default async function DashboardPage({ searchParams }: { searchParams: { 
   const eventsByDay = new Map<string, CalendarEvent[]>();
   for (const e of calendarEvents) eventsByDay.set(e.event_date, [...(eventsByDay.get(e.event_date) ?? []), e]);
   // Coming up: the rest of this month; or, when looking at another month, that month's events.
-  const comingUp = calendarEvents.filter((e) => e.event_date.slice(0, 7) === viewMonth && (!isCurrentMonth || e.event_date >= today)).slice(0, 8);
+  // Several admin tasks on one day (every Sunday has a few) are shown as one line, so this list stays short and the Calendar box
+  // does not grow taller than its neighbours. Everything is still listed in full on the Calendar page.
+  const comingUp = (() => {
+    const wanted = calendarEvents.filter((e) => e.event_date.slice(0, 7) === viewMonth && (!isCurrentMonth || e.event_date >= today));
+    const lines: { id: string; type: CalendarEvent["type"]; title: string; names: string; event_date: string; start_time: string | null }[] = [];
+    for (const e of wanted) {
+      if (e.type === "task") {
+        const same = wanted.filter((x) => x.type === "task" && x.event_date === e.event_date);
+        if (same.length > 1) {
+          if (same[0].id === e.id) lines.push({ id: `tasks:${e.event_date}`, type: "task", title: `${same.length} admin tasks`, names: same.map((x) => x.title).join(", "), event_date: e.event_date, start_time: null });
+          continue;
+        }
+      }
+      lines.push({ id: e.id, type: e.type, title: e.title, names: "", event_date: e.event_date, start_time: e.start_time });
+    }
+    return lines.slice(0, 5);
+  })();
 
   // To do items (they used to be banners across the top). Each is a line of text with one link, shown in the Notifications box.
   type Todo = { id: string; text: string; href: string; action: string };
@@ -205,7 +221,8 @@ export default async function DashboardPage({ searchParams }: { searchParams: { 
               {comingUp.map((e) => (
                 <li key={e.id}>
                   <span aria-hidden="true" className={EVENT_META[e.type].text}>{EVENT_META[e.type].symbol}</span>{" "}
-                  <span className="font-medium">{e.title}</span>
+                  <span className="font-medium" title={e.names || undefined}>{e.title}</span>
+                  {e.names && <span className="sr-only">: {e.names}</span>}
                   <span className="text-ink-muted"> · {e.event_date === today ? "Today" : e.event_date === addDays(today, 1) ? "Tomorrow" : fmtLong(e.event_date)} · {fmtTime(e.start_time)}</span>
                 </li>
               ))}
