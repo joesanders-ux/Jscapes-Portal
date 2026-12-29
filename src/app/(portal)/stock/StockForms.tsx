@@ -43,7 +43,7 @@ export function ItemForm({ item, defaultCategory }: { item?: { id: string; name:
       <label className="flex flex-col gap-1 text-sm font-medium">Notes (optional)
         <textarea name="notes" rows={2} maxLength={300} defaultValue={item?.notes} className="rounded border border-line bg-white px-3 py-2 font-normal" />
       </label>
-      <ErrorLine error={state.error} />
+      <ErrorLine error={state?.error} />
       <div><Submit label={item ? "Save changes" : "Add item"} /></div>
     </form>
     {/* A separate form: forms cannot be nested. */}
@@ -64,7 +64,7 @@ export function QuantityForm({ id, name, quantity, unit }: { id: string; name: s
       <label className="flex flex-col gap-1 text-sm font-medium">{name}: how many{unit ? ` ${unit}` : ""} are in stock now?
         <input name="quantity" required inputMode="decimal" defaultValue={quantity} className={field} />
       </label>
-      <ErrorLine error={state.error} />
+      <ErrorLine error={state?.error} />
       <div><Submit label="Save" /></div>
     </form>
   );
@@ -115,7 +115,7 @@ export function OrderForm({ items, defaultItem }: { items: { id: string; label: 
       <label className="flex flex-col gap-1 text-sm font-medium">Note (optional)
         <textarea name="note" rows={2} maxLength={300} placeholder="Brand, size, how urgent" className="rounded border border-line bg-white px-3 py-2 font-normal" />
       </label>
-      <ErrorLine error={state.error} />
+      <ErrorLine error={state?.error} />
       <div><Submit label="Send request" /></div>
     </form>
   );

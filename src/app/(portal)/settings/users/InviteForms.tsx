@@ -44,8 +44,8 @@ export function CreateUserForm() {
         </label>
       </div>
       <button className="mt-3 btn-primary">Create user and invite link</button>
-      {state.error && <p role="alert" className="mt-3 text-sm text-danger">{state.error}</p>}
-      {state.link && <LinkBox link={state.link} />}
+      {state?.error && <p role="alert" className="mt-3 text-sm text-danger">{state?.error}</p>}
+      {state?.link && <LinkBox link={state?.link} />}
     </form>
   );
 }
@@ -55,8 +55,8 @@ export function InviteLinkButton({ action, label }: { action: (prev: InviteState
   return (
     <form action={formAction}>
       <button className="btn-sm">{label}</button>
-      {state.error && <p role="alert" className="mt-2 text-sm text-danger">{state.error}</p>}
-      {state.link && <LinkBox link={state.link} />}
+      {state?.error && <p role="alert" className="mt-2 text-sm text-danger">{state?.error}</p>}
+      {state?.link && <LinkBox link={state?.link} />}
     </form>
   );
 }

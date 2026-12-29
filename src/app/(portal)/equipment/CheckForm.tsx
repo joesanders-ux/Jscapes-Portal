@@ -134,7 +134,7 @@ export function CheckForm({ checklist, equipment, defaultEquipment }: { checklis
         <input type="file" name="photos" accept="image/jpeg,image/png,image/webp" multiple className={field} />
       </label>
 
-      {state.error && <p role="alert" className="rounded border border-danger bg-white p-3 text-sm text-danger">{state.error}</p>}
+      {state?.error && <p role="alert" className="rounded border border-danger bg-white p-3 text-sm text-danger">{state?.error}</p>}
       <Submit />
     </form>
   );

@@ -55,7 +55,7 @@ export function ReviewForm({ reportId, now, reviewer }: { reportId: string; now:
 
       <SignaturePad name="reviewer_signature" label="Reviewer signature" />
 
-      {state.error && <p role="alert" className="rounded border border-danger bg-white p-3 text-sm text-danger">{state.error}</p>}
+      {state?.error && <p role="alert" className="rounded border border-danger bg-white p-3 text-sm text-danger">{state?.error}</p>}
       <Submit />
     </form>
   );

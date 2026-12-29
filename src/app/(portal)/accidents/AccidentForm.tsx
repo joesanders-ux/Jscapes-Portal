@@ -97,7 +97,7 @@ export function AccidentForm({ now }: { now: string }) {
         <input name="witnesses" required maxLength={1000} autoComplete="off" className={field} />
       </label>
 
-      {state.error && <p role="alert" className="rounded border border-danger bg-white p-3 text-sm text-danger sm:col-span-2">{state.error}</p>}
+      {state?.error && <p role="alert" className="rounded border border-danger bg-white p-3 text-sm text-danger sm:col-span-2">{state?.error}</p>}
       <Submit />
     </form>
   );

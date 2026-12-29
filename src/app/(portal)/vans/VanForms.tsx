@@ -24,7 +24,7 @@ export function VanForm({ vanId, registration = "", description = "" }: { vanId?
       <label className="flex flex-col gap-1 text-sm font-medium">Make and model
         <input name="description" maxLength={80} defaultValue={description} placeholder="For example Ford Transit Connect" className={field} />
       </label>
-      <ErrorLine error={state.error} />
+      <ErrorLine error={state?.error} />
       <div className="flex flex-wrap gap-2"><Submit label={vanId ? "Save changes" : "Add vehicle"} /></div>
     </form>
   );
@@ -43,7 +43,7 @@ export function DateForm({ vanId, kind, label, due, reminders }: { vanId: string
         <span>Send reminders to the administrators 30 days and 14 days before it is due
           <span className="block font-normal text-ink-muted">They appear in Notifications until the date is updated.</span></span>
       </label>
-      <ErrorLine error={state.error} />
+      <ErrorLine error={state?.error} />
       <div className="flex flex-wrap gap-2">
         <Submit label="Save date" />
         {due && <button name="intent" value="clear" formNoValidate className="btn-outline">Clear date</button>}

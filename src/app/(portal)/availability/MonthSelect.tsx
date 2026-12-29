@@ -107,7 +107,7 @@ export function MonthSelect({ title, anchor, weekdays, days }: { title: string; 
           <p className="rounded border border-warn bg-white p-3 text-sm">
             <span className="font-semibold text-warn">Once saved, the selected days are locked.</span> To change them later you ask an administrator using the Change requests tab.
           </p>
-          {state.error && <p role="alert" className="rounded border border-danger bg-white p-3 text-sm text-danger">{state.error}</p>}
+          {state?.error && <p role="alert" className="rounded border border-danger bg-white p-3 text-sm text-danger">{state?.error}</p>}
           <Buttons count={picked.length} />
         </>
       )}

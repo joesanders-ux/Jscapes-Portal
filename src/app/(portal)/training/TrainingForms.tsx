@@ -71,7 +71,7 @@ export function UploadForm({ section }: { section: string }) {
           </span>
         </label>
       )}
-      <ErrorLine error={clientError || state.error} />
+      <ErrorLine error={clientError || state?.error} />
       <div><Submit label="Add to training" busy={kind === "link" ? "Saving..." : "Uploading, please wait..."} /></div>
     </form>
   );
@@ -93,7 +93,7 @@ export function EditForm({ item }: { item: { id: string; section: string; title:
       <label className="flex flex-col gap-1 text-sm font-medium">Description (optional)
         <textarea name="description" rows={2} maxLength={500} defaultValue={item.description} className={area} />
       </label>
-      <ErrorLine error={state.error} />
+      <ErrorLine error={state?.error} />
       <div><Submit label="Save changes" busy="Saving..." /></div>
     </form>
   );

@@ -118,7 +118,7 @@ export function SprayForm({ today, operator, prefill }: { today: string; operato
         <textarea name="notes" rows={3} maxLength={1500} className={area} />
       </label>
 
-      {state.error && <p role="alert" className="rounded border border-danger bg-white p-3 text-sm text-danger">{state.error}</p>}
+      {state?.error && <p role="alert" className="rounded border border-danger bg-white p-3 text-sm text-danger">{state?.error}</p>}
       <Submit />
     </form>
   );

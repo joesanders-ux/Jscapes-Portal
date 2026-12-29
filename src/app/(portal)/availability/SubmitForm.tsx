@@ -94,7 +94,7 @@ export function SubmitForm({ month, days }: { month: string; days: FormDay[] }) 
             using the Change requests tab. Days left as Not provided are locked as Not provided.
           </p>
           <p className="text-sm text-ink-muted" role="status">{marked} of {open.length} days marked Available or Not available.</p>
-          {state.error && <p role="alert" className="rounded border border-danger bg-white p-3 text-sm text-danger">{state.error}</p>}
+          {state?.error && <p role="alert" className="rounded border border-danger bg-white p-3 text-sm text-danger">{state?.error}</p>}
           <Submit />
         </>
       ) : (
