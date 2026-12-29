@@ -85,6 +85,13 @@ body { background: var(--surface); color: var(--ink); font-family: var(--font-sa
   .seg-item[aria-current="page"] { background: var(--brand); color: var(--brand-ink); font-weight: 600; box-shadow: 0 1px 2px rgba(28, 117, 82, 0.25); }
 }
 
+/* SCROLLING LISTS: screen-reader-only text (.sr-only) is absolutely positioned. Inside a scrolling box that is not itself positioned,
+   it is not clipped by the box and its place in a long list adds empty height to the whole page (a big gap under the last row).
+   Making every scrolling box a positioning context keeps that text inside the box. :where() keeps this rule weaker than any
+   Tailwind position class (absolute, fixed, sticky) on the same element. */
+:where([class*="overflow-y-auto"], [class*="overflow-x-auto"], [class*="overflow-auto"]) { position: relative; }
+.seg { position: relative; }
+
 /* POP-UP FORMS: modal <dialog> with the page dimmed behind it (see src/components/FormDialog.tsx). */
 .app-dialog {
   margin: auto; padding: 0; border: 1px solid var(--line); border-radius: 0.75rem;
