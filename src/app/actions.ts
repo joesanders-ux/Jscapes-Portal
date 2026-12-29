@@ -51,7 +51,7 @@ export async function createEvent(formData: FormData) {
   const url = text(formData, "meeting_url", 500);
   const notes = text(formData, "notes", 2000);
 
-  if (!title || !EVENT_TYPES.includes(type) || !isYmd(date)) return;
+  if (!title || !(EVENT_TYPES as readonly string[]).includes(type) || !isYmd(date)) return;
   if (time && !/^\d{2}:\d{2}$/.test(time)) return;
   if (url && !/^https?:\/\//i.test(url)) return; // links must be http(s)
 

@@ -13,7 +13,7 @@ import type { CalendarEvent, EventType } from "@/lib/events";
  */
 const FIRST_DAY = "2026-12-28";
 
-const SUN = 0, WED = 3, FRI = 5, SAT = 6;
+const SUN = 0, FRI = 5, SAT = 6;
 
 const pad = (n: number) => String(n).padStart(2, "0");
 const ymd = (y: number, m: number, d: number) => `${y}-${pad(m)}-${pad(d)}`;
