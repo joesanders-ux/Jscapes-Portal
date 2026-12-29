@@ -33,6 +33,8 @@
   --ev-social: #c0561b;
   --ev-meeting: #2674bc;
   --ev-birthday: #a3295f;
+  --ev-task: #0f766e;
+  --ev-reminder: #8a6a00;
 
   --font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
 }

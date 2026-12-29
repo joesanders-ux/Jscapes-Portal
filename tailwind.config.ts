@@ -19,6 +19,8 @@ const config: Config = {
           social: "var(--ev-social)",
           meeting: "var(--ev-meeting)",
           birthday: "var(--ev-birthday)",
+          task: "var(--ev-task)",
+          reminder: "var(--ev-reminder)",
         },
       },
       fontFamily: { sans: "var(--font-sans)" },

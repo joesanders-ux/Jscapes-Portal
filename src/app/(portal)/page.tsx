@@ -12,7 +12,8 @@ import { clearTeamOfQuarter, createPost, deletePost, setTeamOfQuarter, togglePin
 import { TeamOfQuarterForm } from "@/components/TeamOfQuarterForm";
 import { EventBadge } from "@/components/EventBadge";
 import { FormDialog } from "@/components/FormDialog";
-import { EVENT_META, EVENT_TYPES, fmtTime, type CalendarEvent } from "@/lib/events";
+import { EVENT_META, fmtTime, legendTypes, type CalendarEvent } from "@/lib/events";
+import { mergeEvents, reminderEvents } from "@/lib/reminders";
 import { addDays, addMonths, fmtDayNum, fmtLong, fmtMonth, fmtWeekday, monthGridDays, startOfMonth, startOfWeek, todayLondon } from "@/lib/dates";
 
 type Post = { id: string; title: string; body: string; pinned: boolean; created_at: Date; author: string | null };
@@ -69,10 +70,12 @@ export default async function DashboardPage({ searchParams }: { searchParams: { 
        FROM manager_metric_days WHERE metric = 'enquiries' AND day BETWEEN $2 AND $3`,
     [weekStart, startOfMonth(today), today]
   )).rows[0];
+  // Saved events plus the repeating reminders (admin jobs only for administrators; everyone gets the all-staff ones).
+  const calendarEvents = mergeEvents(upcoming.rows, await reminderEvents(monthDays[0], monthDays[monthDays.length - 1], isAdmin, upcoming.rows));
   const eventsByDay = new Map<string, CalendarEvent[]>();
-  for (const e of upcoming.rows) eventsByDay.set(e.event_date, [...(eventsByDay.get(e.event_date) ?? []), e]);
+  for (const e of calendarEvents) eventsByDay.set(e.event_date, [...(eventsByDay.get(e.event_date) ?? []), e]);
   // Coming up: the rest of this month; or, when looking at another month, that month's events.
-  const comingUp = upcoming.rows.filter((e) => e.event_date.slice(0, 7) === viewMonth && (!isCurrentMonth || e.event_date >= today)).slice(0, isCurrentMonth ? 4 : 6);
+  const comingUp = calendarEvents.filter((e) => e.event_date.slice(0, 7) === viewMonth && (!isCurrentMonth || e.event_date >= today)).slice(0, 8);
 
   // To do items (they used to be banners across the top). Each is a line of text with one link, shown in the Notifications box.
   type Todo = { id: string; text: string; href: string; action: string };
@@ -195,7 +198,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: { 
             </div>
           </div>
           <ul className="flex flex-wrap gap-x-3 gap-y-1" aria-label="Event types">
-            {EVENT_TYPES.map((t) => <li key={t}><EventBadge type={t} /></li>)}
+            {legendTypes(isAdmin).map((t) => <li key={t}><EventBadge type={t} /></li>)}
           </ul>
           {comingUp.length > 0 && (
             <ul className="flex flex-col gap-1 text-sm">
@@ -208,7 +211,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: { 
               ))}
             </ul>
           )}
-          {isAdmin && <Link href="/calendar" className="btn-sm self-start">Add or manage events</Link>}
+          <Link href="/calendar" className="btn-sm self-start">{isAdmin ? "Add or manage events" : "Open the full calendar"}</Link>
         </div>
 
         <div id="bulletin" className={`${box} scroll-mt-4`}>

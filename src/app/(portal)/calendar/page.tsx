@@ -3,7 +3,8 @@ import { db } from "@/lib/db";
 import { requireUser } from "@/lib/auth";
 import { createEvent, deleteEvent } from "@/app/actions";
 import { EventBadge } from "@/components/EventBadge";
-import { EVENT_META, EVENT_TYPES, fmtTime, type CalendarEvent } from "@/lib/events";
+import { EVENT_META, EVENT_TYPES, fmtTime, legendTypes, type CalendarEvent } from "@/lib/events";
+import { mergeEvents, reminderEvents } from "@/lib/reminders";
 import {
   addDays, addMonths, fmtDayNum, fmtLong, fmtMonth, fmtShort, fmtWeekday,
   isYmd, monthGridDays, startOfWeek, todayLondon,
@@ -24,12 +25,14 @@ export default async function CalendarPage({ searchParams }: Props) {
       ? Array.from({ length: 7 }, (_, i) => addDays(startOfWeek(anchor), i))
       : monthGridDays(anchor);
 
-  const { rows } = await db().query<CalendarEvent>(
+  const saved = await db().query<CalendarEvent>(
     `SELECT id, title, type, event_date, start_time, meeting_url, notes
        FROM events WHERE event_date BETWEEN $1 AND $2
       ORDER BY event_date, start_time NULLS FIRST, title`,
     [days[0], days[days.length - 1]]
   );
+  // Saved events plus the repeating reminders (admin jobs only for administrators; everyone gets the all-staff ones).
+  const rows = mergeEvents(saved.rows, await reminderEvents(days[0], days[days.length - 1], isAdmin, saved.rows));
   const byDay = new Map<string, CalendarEvent[]>();
   for (const e of rows) byDay.set(e.event_date, [...(byDay.get(e.event_date) ?? []), e]);
 
@@ -57,7 +60,7 @@ export default async function CalendarPage({ searchParams }: Props) {
       </div>
 
       <ul className="flex flex-wrap gap-3 text-sm" aria-label="Event types">
-        {EVENT_TYPES.map((t) => (
+        {legendTypes(isAdmin).map((t) => (
           <li key={t}><EventBadge type={t} /></li>
         ))}
       </ul>
@@ -107,7 +110,7 @@ export default async function CalendarPage({ searchParams }: Props) {
                       )}
                       {e.notes && <p className="mt-1 whitespace-pre-line text-sm text-ink-muted">{e.notes}</p>}
                     </div>
-                    {isAdmin && (
+                    {isAdmin && !e.generated && (
                       <form action={deleteEvent.bind(null, e.id)}>
                         <button className="btn-sm px-2 py-1 text-danger">Delete</button>
                       </form>
