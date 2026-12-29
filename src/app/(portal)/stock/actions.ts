@@ -84,35 +84,35 @@ export async function removeItem(id: string) {
   done("removed", tabFor(r.rows[0]?.category));
 }
 
-/** Anyone signed in: ask for an order, of a listed item or of something not on the list. Admins are notified. */
+/**
+ * Anyone signed in: ask for an order by typing what is needed. If the name matches an item on the stock list (the Request
+ * button on a row fills in that item's name, and typing the same name works too), the request is linked to it, so marking it
+ * received adds the quantity to that item's stock. Admins are notified.
+ */
 export async function requestOrder(_prev: StockState, fd: FormData): Promise<StockState> {
   const user = await requireUser();
-  const itemId = String(fd.get("item") ?? "");
+  const name = text(fd, "item_name", 100);
   const qty = parseQty(fd.get("quantity"), { min: 0.01 });
   const note = text(fd, "note", 300);
+  if (!name) return { error: "Enter what is needed." };
   if (qty === null) return { error: "Enter how many are needed (more than 0, up to 2 decimal places)." };
 
-  let itemRef: string | null = null;
-  let name = text(fd, "item_name", 100);
-  if (itemId && itemId !== "other") {
-    if (!uuid(itemId)) return { error: "Choose an item from the list." };
-    const item = await db().query<{ name: string }>("SELECT name FROM stock_items WHERE id = $1", [itemId]);
-    if (!item.rows[0]) return { error: "That item is no longer on the list." };
-    itemRef = itemId;
-    name = item.rows[0].name;
-  } else if (!name) {
-    return { error: itemId === "other" ? "Enter the name of what is needed." : "Choose an item from the list, or Something not on the list." };
-  }
+  // Linked to a listed item when the typed name is that item's name (the Request button on a row fills it in).
+  const match = await db().query<{ id: string; name: string }>(
+    "SELECT id, name FROM stock_items WHERE lower(btrim(name)) = lower(btrim($1::text)) LIMIT 1", [name]
+  );
+  const itemRef = match.rows[0]?.id ?? null;
+  const itemName = match.rows[0]?.name ?? name;
 
   // One statement: the request and the admins' notification are saved together.
   await db().query(
     `WITH o AS (
-       INSERT INTO stock_orders (item_id, item_name, quantity, note, requested_by) VALUES ($1, $2, $3, $4, $5) RETURNING id
+       INSERT INTO stock_orders (item_id, item_name, quantity, note, requested_by) VALUES ($1::uuid, $2::text, $3::numeric, $4::text, $5::uuid) RETURNING id
      )
      INSERT INTO notifications (user_id, message, link, ref_id, needs_action)
      SELECT a.id, left($6::text || ' asked for ' || $7::text || ' x ' || $2::text, 200), '/stock?tab=orders', o.id, true
-       FROM o, users a WHERE a.active AND a.role = 'admin' AND a.id <> $5`,
-    [itemRef, name, qty, note, user.id, user.name, fmtQty(qty)]
+       FROM o, users a WHERE a.active AND a.role = 'admin' AND a.id <> $5::uuid`,
+    [itemRef, itemName, qty, note, user.id, user.name, fmtQty(qty)]
   );
   done("requested", "orders");
   return {};

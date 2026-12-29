@@ -52,8 +52,6 @@ export default async function StockPage({ searchParams }: { searchParams: Search
       ORDER BY array_position($4::text[], i.category) NULLS LAST, lower(i.category), lower(i.name)`,
     [isOrders ? "" : q, catTab?.label ?? "", mode, CATEGORY_LABELS]
   );
-  // Every item, for the order form's drop-down and the category suggestions (the list above may be filtered by a search).
-  const allItems = (await db().query<{ id: string; name: string; category: string }>("SELECT id, name, category FROM stock_items ORDER BY lower(name)")).rows;
   const orders = isOrders
     ? (await db().query<Order>(
         `SELECT o.id, o.item_id, o.item_name, o.quantity::text AS quantity, o.note, o.status, o.requested_at, o.status_at,
@@ -64,7 +62,6 @@ export default async function StockPage({ searchParams }: { searchParams: Search
       )).rows
     : [];
   const openOrders = (await db().query<{ n: number }>("SELECT count(*)::int AS n FROM stock_orders WHERE status IN ('requested', 'ordered')")).rows[0].n;
-  const orderItems = allItems.map((i) => ({ id: i.id, label: i.name, category: i.category }));
   const showCategoryColumn = shownTab === "all" || shownTab === "other";
 
   return (
@@ -79,7 +76,7 @@ export default async function StockPage({ searchParams }: { searchParams: Search
             </FormDialog>
           )}
           <FormDialog label="Request an order" title="Request an order" triggerClassName="btn-primary">
-            <OrderForm items={orderItems} />
+            <OrderForm />
           </FormDialog>
         </div>
       </div>
@@ -143,7 +140,7 @@ export default async function StockPage({ searchParams }: { searchParams: Search
                         <td className="px-4 py-3">
                           <div className="flex flex-wrap justify-end gap-2">
                             <FormDialog label={<>Request<span className="sr-only"> {i.name}</span></>} title={`Request an order: ${i.name}`} triggerClassName="btn-sm">
-                              <OrderForm items={orderItems} defaultItem={i.id} />
+                              <OrderForm defaultItem={{ name: i.name }} />
                             </FormDialog>
                             {isAdmin && (
                               <>
