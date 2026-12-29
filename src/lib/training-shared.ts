@@ -3,6 +3,7 @@ export const TRAINING_SECTIONS = [
   { key: "ghl", label: "GHL" },
   { key: "servicem8", label: "ServiceM8" },
   { key: "portal", label: "Portal" },
+  { key: "procedures", label: "Company Procedures" },
 ] as const;
 export type TrainingSection = (typeof TRAINING_SECTIONS)[number]["key"];
 export const isSection = (v: unknown): v is TrainingSection => TRAINING_SECTIONS.some((s) => s.key === v);
