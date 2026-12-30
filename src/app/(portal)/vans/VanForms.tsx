@@ -1,6 +1,6 @@
 "use client";
 import { useFormState, useFormStatus } from "react-dom";
-import { addVan, saveVanDate, updateVan, type CheckState } from "./actions";
+import { addVan, saveVanDate, saveVanWarranty, updateVan, type CheckState } from "./actions";
 
 const field = "rounded border border-line bg-white px-3 py-2 font-normal";
 
@@ -47,6 +47,43 @@ export function DateForm({ vanId, kind, label, due, reminders }: { vanId: string
       <div className="flex flex-wrap gap-2">
         <Submit label="Save date" />
         {due && <button name="intent" value="clear" formNoValidate className="btn-outline">Clear date</button>}
+      </div>
+    </form>
+  );
+}
+
+/** The warranty details and end date for one vehicle. Clear removes the warranty. */
+export function WarrantyForm({ vanId, provider, reference, start, details, end, reminders, exists }: {
+  vanId: string; provider: string; reference: string; start: string | null; details: string; end: string | null; reminders: boolean; exists: boolean;
+}) {
+  const [state, action] = useFormState<CheckState, FormData>(saveVanWarranty.bind(null, vanId), {});
+  return (
+    <form action={action} className="flex flex-col gap-3">
+      <label className="flex flex-col gap-1 text-sm font-medium">Warranty provider
+        <input name="provider" maxLength={120} defaultValue={provider} placeholder="For example the dealer or warranty company" className={field} />
+      </label>
+      <label className="flex flex-col gap-1 text-sm font-medium">Policy or reference number
+        <input name="reference" maxLength={80} defaultValue={reference} className={field} />
+      </label>
+      <div className="grid gap-3 sm:grid-cols-2">
+        <label className="flex flex-col gap-1 text-sm font-medium">Starts (optional)
+          <input type="date" name="start_date" defaultValue={start ?? ""} min="2000-01-01" max="2100-12-31" className={field} />
+        </label>
+        <label className="flex flex-col gap-1 text-sm font-medium">Ends
+          <input type="date" name="end_date" defaultValue={end ?? ""} min="2000-01-01" max="2100-12-31" className={field} />
+        </label>
+      </div>
+      <label className="flex flex-col gap-1 text-sm font-medium">What it covers, mileage limit, claim contact (optional)
+        <textarea name="details" rows={3} maxLength={2000} defaultValue={details} className={field} />
+      </label>
+      <label className="flex min-h-11 items-start gap-2 text-sm font-medium">
+        <input type="checkbox" name="reminders" defaultChecked={reminders} className="mt-0.5 h-5 w-5 accent-brand-text" />
+        <span>Send reminders to the administrators 30 days and 14 days before the warranty ends</span>
+      </label>
+      <ErrorLine error={state?.error} />
+      <div className="flex flex-wrap gap-2">
+        <Submit label="Save warranty" />
+        {exists && <button name="intent" value="clear" formNoValidate className="btn-outline">Clear warranty</button>}
       </div>
     </form>
   );

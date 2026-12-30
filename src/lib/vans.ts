@@ -32,11 +32,11 @@ export async function vanDates(vanId: string): Promise<VanDate[]> {
   return DATE_KINDS.map((k) => rows.find((r) => r.kind === k.key) ?? { kind: k.key, due_date: null, reminders: true });
 }
 
-/** For each van, how many of its dates are overdue and how many are due within 30 days. */
+/** For each van, how many of its dates are overdue (an ended warranty does not count) and how many are due within 30 days. */
 export async function vanDateAttention(): Promise<Map<string, { overdue: number; soon: number }>> {
   const { rows } = await db().query<{ van_id: string; overdue: number; soon: number }>(
     `SELECT van_id,
-            count(*) FILTER (WHERE due_date < (now() AT TIME ZONE 'Europe/London')::date)::int AS overdue,
+            count(*) FILTER (WHERE due_date < (now() AT TIME ZONE 'Europe/London')::date AND kind <> 'warranty')::int AS overdue,
             count(*) FILTER (WHERE due_date >= (now() AT TIME ZONE 'Europe/London')::date
                                AND due_date <= (now() AT TIME ZONE 'Europe/London')::date + 30)::int AS soon
        FROM van_dates WHERE due_date IS NOT NULL GROUP BY van_id`
@@ -61,6 +61,7 @@ export async function sendVanDateReminders(force = false): Promise<void> {
               (d.due_date - (now() AT TIME ZONE 'Europe/London')::date) AS days_left
          FROM van_dates d JOIN vans v ON v.id = d.van_id
         WHERE v.active AND d.reminders AND d.due_date IS NOT NULL
+          AND NOT (d.kind = 'warranty' AND d.due_date < (now() AT TIME ZONE 'Europe/London')::date) -- an ended warranty is not chased
      ), want AS (
        SELECT van_id, kind, due_date,
               CASE WHEN days_left <= 14 THEN 14 WHEN days_left <= 30 THEN 30 END AS days_before
@@ -73,7 +74,7 @@ export async function sendVanDateReminders(force = false): Promise<void> {
      )
      INSERT INTO notifications (user_id, message, link, ref_id, needs_action)
      SELECT a.id,
-            CASE i.kind WHEN 'road_tax' THEN 'Road tax' WHEN 'mot' THEN 'MOT' WHEN 'service' THEN 'Service' ELSE 'Insurance' END
+            CASE i.kind WHEN 'road_tax' THEN 'Road tax' WHEN 'mot' THEN 'MOT' WHEN 'service' THEN 'Service' WHEN 'warranty' THEN 'Warranty expiry' ELSE 'Insurance' END
               || ' for ' || v.registration
               || CASE WHEN i.due_date < (now() AT TIME ZONE 'Europe/London')::date
                       THEN ' is overdue (was due ' || to_char(i.due_date, 'DD Mon YYYY') || ')'

@@ -69,6 +69,11 @@ export function CheckForm({ vans, defaultVan, from }: { vans: VanOption[]; defau
         </div>
       ))}
 
+      <label className="flex flex-col gap-1 rounded-lg border border-line bg-surface-raised p-4 font-semibold">Tyre pressure (PSI)
+        <span className="text-sm font-normal text-ink-muted">Optional. For example: front 36, rear 42. Or one figure if they are all the same.</span>
+        <input name="tyre_pressure" maxLength={60} placeholder="For example front 36, rear 42" className={`${field} font-normal`} />
+      </label>
+
       <div className="rounded-lg border border-line bg-surface-raised p-4">
         <fieldset>
           <legend className="mb-2 font-semibold">Overall condition of the van</legend>

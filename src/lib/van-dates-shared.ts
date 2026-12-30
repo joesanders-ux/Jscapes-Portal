@@ -5,9 +5,13 @@ export const DATE_KINDS = [
   { key: "mot", label: "MOT" },
   { key: "service", label: "Service" },
   { key: "insurance", label: "Insurance" },
+  { key: "warranty", label: "Warranty expiry" },
 ] as const;
 export type DateKind = (typeof DATE_KINDS)[number]["key"];
 export const isDateKind = (v: unknown): v is DateKind => DATE_KINDS.some((k) => k.key === v);
+
+/** The dates shown as cards under "Key dates". The warranty end date has its own Warranty section. */
+export const KEY_DATE_KINDS = DATE_KINDS.filter((k) => k.key !== "warranty");
 
 /** Reminders go out this many days before a date is due. */
 export const REMINDER_DAYS = [30, 14] as const;

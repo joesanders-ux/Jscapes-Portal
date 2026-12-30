@@ -265,3 +265,7 @@ Dashboard bottom gap (real cause): hidden screen-reader text (`sr-only`, which i
 
 
 SOP & Training: fifth tab **Brochures** (migration 0046 widens the allowed sections to include `brochures`). Same rules as the other tabs: everyone can view and download, only administrators add, edit and delete. PDFs, Word, PowerPoint and Excel files can be uploaded as well as videos and links.
+
+Van Compliance additions (migration 0047):
+- **Tyre pressure** box on the van check form (optional, free text such as "front 36, rear 42", up to 60 characters). It is shown on the check when it is opened. Stored in `van_checks.tyre_pressure`.
+- **Warranty** section on each vehicle's page (administrators): provider, policy or reference, start date, end date, what it covers, and a reminders switch. The end date is stored with the other key dates (kind `warranty`), so it has the same status wording, the same 30 and 14 day reminders to administrators, and the same calendar entry ("Warranty expires: REG"). An ended warranty is not chased with reminders and does not count as "overdue" on the vehicles list. "Clear warranty" removes it. Other details are in `van_warranty`.

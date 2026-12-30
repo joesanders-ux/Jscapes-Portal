@@ -154,7 +154,7 @@ export async function reminderEvents(from: string, to: string, isAdmin: boolean,
   return out;
 }
 
-/** Each active van's road tax, MOT, service and insurance dates, for everyone to see (the same dates as Van Compliance). */
+/** Each active van's road tax, MOT, service, insurance and warranty dates, for everyone to see (the same dates as Van Compliance). */
 async function vanDateEvents(from: string, to: string): Promise<CalendarEvent[]> {
   const { rows } = await db().query<{ van_id: string; registration: string; kind: string; due: string }>(
     `SELECT d.van_id, v.registration, d.kind, d.due_date::text AS due
@@ -165,7 +165,7 @@ async function vanDateEvents(from: string, to: string): Promise<CalendarEvent[]>
   return rows.map((r) => {
     const label = DATE_KINDS.find((k) => k.key === r.kind)?.label ?? r.kind;
     return {
-      id: `gen:van:${r.van_id}:${r.kind}:${r.due}`, title: `${label} due: ${r.registration}`, type: "reminder" as const, event_date: r.due, start_time: null,
+      id: `gen:van:${r.van_id}:${r.kind}:${r.due}`, title: r.kind === "warranty" ? `Warranty expires: ${r.registration}` : `${label} due: ${r.registration}`, type: "reminder" as const, event_date: r.due, start_time: null,
       meeting_url: null, notes: "Date from Van Compliance. Update it there once it has been renewed.", generated: true,
     };
   });

@@ -39,6 +39,7 @@ export async function submitVanCheck(_prev: CheckState, fd: FormData): Promise<C
   const condition = fd.get("condition");
   if (!isCondition(condition)) return { error: "Choose the overall condition of the van." };
   const notes = String(fd.get("notes") ?? "").trim().slice(0, 2000);
+  const tyrePressure = String(fd.get("tyre_pressure") ?? "").trim().slice(0, 60);
   if (condition !== "compliant" && !notes) return { error: "Add a note explaining what needs attention." };
 
   // Photos: each is decoded to make sure it really is a picture. Nothing is saved unless every photo and the whole check are fine.
@@ -63,13 +64,13 @@ export async function submitVanCheck(_prev: CheckState, fd: FormData): Promise<C
     await client.query("BEGIN");
     const check = await client.query<{ id: string }>(
       `INSERT INTO van_checks (van_id, checked_by, oil_ok, oil_note, tyres_ok, tyres_note, lights_ok, lights_note,
-                               dashboard_ok, dashboard_note, clean_ok, clean_note, condition, notes)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14) RETURNING id`,
+                               dashboard_ok, dashboard_note, clean_ok, clean_note, condition, notes, tyre_pressure)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15) RETURNING id`,
       [
         vanId, user.id,
         answers.oil_ok, answers.oil_note, answers.tyres_ok, answers.tyres_note, answers.lights_ok, answers.lights_note,
         answers.dashboard_ok, answers.dashboard_note, answers.clean_ok, answers.clean_note,
-        condition, notes,
+        condition, notes, tyrePressure,
       ]
     );
     for (const img of photos) {
@@ -193,4 +194,64 @@ export async function saveVanDate(vanId: string, kind: string, _prev: CheckState
   await sendVanDateReminders(true).catch(() => {});
   revalidatePath("/vans", "layout");
   redirect(`/vans/${vanId}?done=date`);
+}
+
+/**
+ * Save a vehicle's warranty: who provides it, the reference, when it started, what it covers, and the date it ends.
+ * The end date is kept with the other key dates (kind "warranty") so it gets the same status, reminders and calendar entry.
+ * "Clear warranty" removes the lot. Changing or clearing the end date completes any reminders still open for it.
+ */
+export async function saveVanWarranty(vanId: string, _prev: CheckState, fd: FormData): Promise<CheckState> {
+  const admin = await requireAdmin();
+  if (!uuid(vanId)) return { error: "That van no longer exists." };
+  const clear = fd.get("intent") === "clear";
+  const provider = String(fd.get("provider") ?? "").trim().slice(0, 120);
+  const reference = String(fd.get("reference") ?? "").trim().slice(0, 80);
+  const details = String(fd.get("details") ?? "").trim().slice(0, 2000);
+  const start = String(fd.get("start_date") ?? "").trim();
+  const end = String(fd.get("end_date") ?? "").trim();
+  const reminders = fd.get("reminders") === "on";
+  if (!clear) {
+    if (start && !isValidDate(start)) return { error: "Enter a real start date, or leave it empty." };
+    if (!isValidDate(end)) return { error: "Enter the date the warranty ends." };
+    if (start && start > end) return { error: "The warranty cannot end before it starts." };
+  }
+
+  const van = await db().query("SELECT 1 FROM vans WHERE id = $1", [vanId]);
+  if (!van.rows[0]) return { error: "That van no longer exists." };
+
+  const client = await db().connect();
+  try {
+    await client.query("BEGIN");
+    if (clear) {
+      await client.query("DELETE FROM van_warranty WHERE van_id = $1", [vanId]);
+    } else {
+      await client.query(
+        `INSERT INTO van_warranty (van_id, provider, reference, start_date, details, updated_by, updated_at)
+         VALUES ($1, $2, $3, $4, $5, $6, now())
+         ON CONFLICT (van_id) DO UPDATE SET provider = $2, reference = $3, start_date = $4, details = $5, updated_by = $6, updated_at = now()`,
+        [vanId, provider, reference, start || null, details, admin.id]
+      );
+    }
+    await client.query(
+      `INSERT INTO van_dates (van_id, kind, due_date, reminders, updated_by, updated_at)
+       VALUES ($1, 'warranty', $2, $3, $4, now())
+       ON CONFLICT (van_id, kind) DO UPDATE SET due_date = $2, reminders = $3, updated_by = $4, updated_at = now()`,
+      [vanId, clear ? null : end, reminders, admin.id]
+    );
+    await client.query(
+      `UPDATE notifications SET read_at = now()
+        WHERE read_at IS NULL AND ref_id IN (SELECT id FROM van_date_reminders WHERE van_id = $1 AND kind = 'warranty')`,
+      [vanId]
+    );
+    await client.query("COMMIT");
+  } catch (e) {
+    await client.query("ROLLBACK");
+    throw e;
+  } finally {
+    client.release();
+  }
+  await sendVanDateReminders(true).catch(() => {});
+  revalidatePath("/vans", "layout");
+  redirect(`/vans/${vanId}?done=${clear ? "warrantycleared" : "warranty"}`);
 }

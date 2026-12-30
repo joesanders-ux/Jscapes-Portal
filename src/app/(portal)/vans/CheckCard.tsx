@@ -2,7 +2,7 @@ import { FormDialog } from "@/components/FormDialog";
 import { CHECK_ITEMS, CONDITIONS, type ConditionKey } from "@/lib/vans-shared";
 
 export type CheckRow = {
-  id: string; checked_at: Date; registration: string; description: string; checked_by: string | null; condition: ConditionKey; notes: string; flagged: boolean;
+  id: string; checked_at: Date; registration: string; description: string; checked_by: string | null; condition: ConditionKey; notes: string; tyre_pressure: string; flagged: boolean;
   images: { id: string; name: string }[];
   [k: string]: unknown;
 };
@@ -11,7 +11,7 @@ export type CheckRow = {
 export const CHECK_SELECT = `
   SELECT c.id, c.checked_at, v.registration, v.description, u.name AS checked_by, c.condition, c.notes,
          c.oil_ok, c.oil_note, c.tyres_ok, c.tyres_note, c.lights_ok, c.lights_note,
-         c.dashboard_ok, c.dashboard_note, c.clean_ok, c.clean_note,
+         c.dashboard_ok, c.dashboard_note, c.clean_ok, c.clean_note, c.tyre_pressure,
          (c.condition <> 'compliant' OR NOT (c.oil_ok AND c.tyres_ok AND c.lights_ok AND c.dashboard_ok AND c.clean_ok)) AS flagged,
          (SELECT COALESCE(json_agg(json_build_object('id', im.id, 'name', im.original_filename) ORDER BY im.created_at), '[]')
             FROM van_check_images im WHERE im.check_id = c.id) AS images
@@ -76,6 +76,7 @@ export function CheckCard({ c, showVan = true }: { c: CheckRow; showVan?: boolea
             );
           })}
         </ul>
+        {c.tyre_pressure && <p className="mt-3 text-sm"><span className="font-semibold">Tyre pressure:</span> {c.tyre_pressure}</p>}
         {c.notes && <p className="mt-3 whitespace-pre-line text-sm"><span className="font-semibold">Notes:</span> {c.notes}</p>}
         {c.images.length > 0 && (
           <ul className="mt-3 flex flex-wrap gap-3" aria-label="Photos added to this check">
