@@ -263,3 +263,5 @@ Dashboard spacing fix: after the repeating reminders were added, the Calendar bo
 
 Dashboard bottom gap (real cause): hidden screen-reader text (`sr-only`, which is absolutely positioned) inside the long scrolling lists, such as Notifications, was not clipped by the list and added empty height to the whole page, so the page scrolled a long way past the last row. Every scrolling box (`overflow-y-auto`, `overflow-x-auto`, `overflow-auto`, and the `.seg` tabs) is now a positioning context in `globals.css`, which keeps that text inside the box. Checked with a browser test: a page with a 40-item list went from 2372px tall to the correct 805px.
 
+
+SOP & Training: fifth tab **Brochures** (migration 0046 widens the allowed sections to include `brochures`). Same rules as the other tabs: everyone can view and download, only administrators add, edit and delete. PDFs, Word, PowerPoint and Excel files can be uploaded as well as videos and links.
