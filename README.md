@@ -269,3 +269,5 @@ SOP & Training: fifth tab **Brochures** (migration 0046 widens the allowed secti
 Van Compliance additions (migration 0047):
 - **Tyre pressure** box on the van check form (optional, free text such as "front 36, rear 42", up to 60 characters). It is shown on the check when it is opened. Stored in `van_checks.tyre_pressure`.
 - **Warranty** section on each vehicle's page (administrators): provider, policy or reference, start date, end date, what it covers, and a reminders switch. The end date is stored with the other key dates (kind `warranty`), so it has the same status wording, the same 30 and 14 day reminders to administrators, and the same calendar entry ("Warranty expires: REG"). An ended warranty is not chased with reminders and does not count as "overdue" on the vehicles list. "Clear warranty" removes it. Other details are in `van_warranty`.
+
+Stock report PDF: the "How to read this report" notes are now bullet points (each wrapped in full, none cut short), matching the bullet list on the report page.

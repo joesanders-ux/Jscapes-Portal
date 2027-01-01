@@ -94,13 +94,31 @@ export async function buildStockReportPdf(input: StockPdfInput): Promise<Uint8Ar
   };
 
   newPage("How to read this report");
+  // Bullet points, each wrapped onto as many lines as it needs. The bullet hangs to the left of the text.
   const notes = [
-    "Stock is the number in stock: for the quarter in progress it is the stock now; for earlier quarters it is the latest stock take by the end of the quarter.",
-    "Orders are the requests made in the quarter, and Received is what arrived in the quarter. 'up' and 'down' compare with the previous quarter.",
-    "Used = the stock take before the quarter + what was received - the latest stock take in the quarter. It is 'not known' when no stock take was done.",
-    "Quarters are calendar quarters: Q1 Jan-Mar, Q2 Apr-Jun, Q3 Jul-Sep, Q4 Oct-Dec. Stock takes are recorded each time Update quantity is used.",
+    "Quarters are calendar quarters: Q1 January to March, Q2 April to June, Q3 July to September, Q4 October to December.",
+    "Stock is how many are in stock. For the quarter in progress it is the stock now. For an earlier quarter it is the latest stock take by the end of that quarter, and the report says when that count was done. 'Up' and 'down' compare with the previous quarter.",
+    "Orders are the requests made in the quarter. Received is what arrived in the quarter.",
+    "Used = the stock take before the quarter + what was received in between - the latest stock take in the quarter. It shows 'not known' when no stock take was done.",
+    "Every time an administrator uses Update quantity (or adds an item) it is recorded as a stock take with its date, so do the quarterly stock take with Update quantity on each item.",
+    "Counts from before this report existed are not known. Each item's quantity when the report was introduced was taken as its first count, so usage appears from the next stock take onwards.",
   ];
-  for (const n of notes) { text(fit(font, n, 8.5, W - 2 * M), M, y, { size: 8.5, color: MUTED }); y -= 13; }
+  const BULLET_INDENT = 12;
+  const wrap = (t: string, size: number, width: number): string[] => {
+    const lines: string[] = [];
+    let cur = "";
+    for (const word of safe(t).split(" ")) {
+      const next = cur ? `${cur} ${word}` : word;
+      if (cur && font.widthOfTextAtSize(next, size) > width) { lines.push(cur); cur = word; } else cur = next;
+    }
+    if (cur) lines.push(cur);
+    return lines;
+  };
+  for (const n of notes) {
+    page.drawCircle({ x: M + 4, y: y + 3, size: 1.6, color: INK });
+    for (const line of wrap(n, 9, W - 2 * M - BULLET_INDENT)) { text(line, M + BULLET_INDENT, y, { size: 9 }); y -= 12; }
+    y -= 4;
+  }
   y -= 8;
 
   if (input.categories.length === 0) text("There are no stock items yet.", M, y, { color: MUTED });
