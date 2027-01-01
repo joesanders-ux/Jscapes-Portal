@@ -7,30 +7,54 @@ import { fmtNum } from "@/lib/spray-shared";
 type LatLng = { lat(): number; lng(): number };
 type Path = { push(v: LatLng): number; pop(): LatLng | undefined; getArray(): LatLng[] };
 type Poly = { getPath(): Path; setPath(p: LatLng[]): void; setMap(m: null): void; setEditable(b: boolean): void };
-type GMap = { setCenter(c: object): void; setZoom(z: number): void; setTilt(t: number): void; fitBounds(b: object): void };
+type GMap = { getCenter?(): object | undefined; setCenter(c: object): void; setZoom(z: number): void; setTilt(t: number): void; fitBounds(b: object): void };
 type GeoResult = { formatted_address: string; geometry: { location: LatLng; viewport: object } };
 type Maps = {
   Map: new (el: HTMLElement, opts: object) => GMap;
   Polygon: new (opts: object) => Poly;
   Geocoder: new () => { geocode(req: object): Promise<{ results: GeoResult[] }> };
-  event: { addListener(target: object, name: string, fn: (e: { latLng?: LatLng }) => void): { remove(): void } };
+  event: { addListener(target: object, name: string, fn: (e: { latLng?: LatLng }) => void): { remove(): void }; trigger(target: object, name: string): void };
   geometry: { spherical: { computeArea(path: LatLng[]): number } };
   importLibrary(name: string): Promise<unknown>;
 };
 type GoogleNs = { maps: Maps };
 type Win = Window & { google?: GoogleNs; gm_authFailure?: () => void; __gmapsLoading?: Promise<void> };
 
+/** Rejects if a step takes too long, so the map never sits on "loading" for ever. */
+function withTimeout<T>(p: Promise<T>, ms: number, what: string): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const t = window.setTimeout(() => reject(new Error(`${what} took too long`)), ms);
+    p.then((v) => { window.clearTimeout(t); resolve(v); }, (e) => { window.clearTimeout(t); reject(e); });
+  });
+}
+
 function loadGoogleMaps(key: string): Promise<void> {
   const w = window as Win;
   if (w.google?.maps?.importLibrary) return Promise.resolve();
   if (w.__gmapsLoading) return w.__gmapsLoading;
-  w.__gmapsLoading = new Promise<void>((resolve, reject) => {
+  const p = new Promise<void>((resolve, reject) => {
+    // A script tag left behind by an attempt that failed or stalled would block a fresh one, so remove it first.
+    document.querySelectorAll('script[data-jscapes-maps]').forEach((el) => el.remove());
     const s = document.createElement("script");
     s.src = `https://maps.googleapis.com/maps/api/js?key=${encodeURIComponent(key)}&v=weekly&loading=async`;
     s.async = true;
-    s.onload = () => resolve();
-    s.onerror = () => { w.__gmapsLoading = undefined; reject(new Error("load")); };
+    s.dataset.jscapesMaps = "1";
+    s.onload = () => {
+      // importLibrary can be a moment behind the load event.
+      let tries = 0;
+      const wait = () => {
+        if ((window as Win).google?.maps?.importLibrary) resolve();
+        else if (++tries > 50) reject(new Error("Google's script loaded but the map library was not available"));
+        else window.setTimeout(wait, 100);
+      };
+      wait();
+    };
+    s.onerror = () => reject(new Error("load"));
     document.head.appendChild(s);
+  });
+  w.__gmapsLoading = withTimeout(p, 20000, "Google's script").catch((e) => {
+    w.__gmapsLoading = undefined; // so that trying again really tries again
+    throw e;
   });
   return w.__gmapsLoading;
 }
@@ -58,6 +82,8 @@ export function AreaMap({ mapsKey, onChange, purpose }: { mapsKey: string; onCha
 
   const [mapState, setMapState] = useState<"loading" | "ready" | "error" | "nokey">(mapsKey ? "loading" : "nokey");
   const [mapError, setMapError] = useState("");
+  // Bumped to load the map again (automatically once if the first try fails, and by the "Load the map again" button).
+  const [attempt, setAttempt] = useState(0);
   const [postcode, setPostcode] = useState("");
   const [house, setHouse] = useState("");
   const [found, setFound] = useState("");
@@ -72,6 +98,9 @@ export function AreaMap({ mapsKey, onChange, purpose }: { mapsKey: string; onCha
   useEffect(() => {
     if (!mapsKey) return;
     let cancelled = false;
+    let observer: ResizeObserver | null = null;
+    setMapState("loading");
+    setMapError("");
     const w = window as Win;
     w.gm_authFailure = () => {
       setMapState("error");
@@ -84,11 +113,11 @@ export function AreaMap({ mapsKey, onChange, purpose }: { mapsKey: string; onCha
         await loadGoogleMaps(mapsKey);
         const g = (window as Win).google!;
         step = "loading the map library";
-        await g.maps.importLibrary("maps");
+        await withTimeout(g.maps.importLibrary("maps"), 20000, "the map library");
         step = "loading the measuring library";
-        await g.maps.importLibrary("geometry");
+        await withTimeout(g.maps.importLibrary("geometry"), 20000, "the measuring library");
         step = "loading the postcode search library";
-        await g.maps.importLibrary("geocoding");
+        await withTimeout(g.maps.importLibrary("geocoding"), 20000, "the postcode search library");
         step = "drawing the map";
         if (cancelled || !mapEl.current) return;
         gRef.current = g;
@@ -108,11 +137,22 @@ export function AreaMap({ mapsKey, onChange, purpose }: { mapsKey: string; onCha
           if (d && e.latLng) d.poly.getPath().push(e.latLng);
         });
         mapRef.current = map;
+        // When the page is reached from the menu the map's box can still be zero-sized (or moving) as the map is made, which
+        // leaves a blank grey map until the page is refreshed. Telling the map whenever its box changes size fixes that.
+        const refit = () => { const c = map.getCenter?.(); g.maps.event.trigger(map, "resize"); if (c) map.setCenter(c); };
+        if (typeof ResizeObserver !== "undefined" && mapEl.current) {
+          observer = new ResizeObserver(() => refit());
+          observer.observe(mapEl.current);
+        }
+        window.setTimeout(() => { if (!cancelled) refit(); }, 300);
         // If Google refused the key while the map was being made, keep that message instead of "ready".
         setMapState((cur) => (cur === "error" ? cur : "ready"));
       } catch (err) {
         console.error("Area calculator map failed while " + step, err);
-        if (!cancelled) {
+        if (!cancelled && attempt === 0) {
+          // One quiet second try: a slow or interrupted first load usually works the second time.
+          window.setTimeout(() => { if (!cancelled) setAttempt(1); }, 1000);
+        } else if (!cancelled) {
           const detail = err instanceof Error && err.message ? err.message : "";
           setMapState("error");
           setMapError(
@@ -124,8 +164,8 @@ export function AreaMap({ mapsKey, onChange, purpose }: { mapsKey: string; onCha
         }
       }
     })();
-    return () => { cancelled = true; };
-  }, [mapsKey]);
+    return () => { cancelled = true; observer?.disconnect(); };
+  }, [mapsKey, attempt]);
 
   function recompute() {
     const g = gRef.current;
@@ -237,7 +277,12 @@ export function AreaMap({ mapsKey, onChange, purpose }: { mapsKey: string; onCha
             The satellite map is not switched on yet: no Google Maps key has been added to the portal. You can still type the area in step 2 and use the sums below.
           </p>
         )}
-        {mapState === "error" && <p role="alert" className="rounded border border-danger bg-white p-3 text-sm text-danger">{mapError}</p>}
+        {mapState === "error" && (
+          <div role="alert" className="flex flex-col items-start gap-2 rounded border border-danger bg-white p-3 text-sm text-danger">
+            <p>{mapError}</p>
+            <button type="button" onClick={() => setAttempt((n) => n + 1)} className="btn-sm text-ink">Load the map again</button>
+          </div>
+        )}
 
         {mapState !== "nokey" && (
           <>
