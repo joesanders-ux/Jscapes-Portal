@@ -47,10 +47,10 @@ export async function vanDateAttention(): Promise<Map<string, { overdue: number;
 let lastReminderRun = 0;
 
 /**
- * Sends the 30 and 14 day reminders. There is no timer in the app, so this runs when an admin opens any page
+ * Sends the reminders: 14 days before, 7 days before and on the day (an overdue date gets the on-the-day one). There is no timer in the app, so this runs when an admin opens any page
  * (at most every 10 minutes, or straight away when `force` is set). It is safe to run any number of times: a
  * reminder is recorded when it is sent, so it is never sent twice for the same due date. A date first seen
- * inside 14 days gets the 14 day reminder only. Only active vans with reminders switched on are looked at.
+ * inside 7 days gets the 7 day reminder only, and so on. Only active vans with reminders switched on are looked at.
  */
 export async function sendVanDateReminders(force = false): Promise<void> {
   if (!force && Date.now() - lastReminderRun < 10 * 60 * 1000) return;
@@ -64,7 +64,7 @@ export async function sendVanDateReminders(force = false): Promise<void> {
           AND NOT (d.kind = 'warranty' AND d.due_date < (now() AT TIME ZONE 'Europe/London')::date) -- an ended warranty is not chased
      ), want AS (
        SELECT van_id, kind, due_date,
-              CASE WHEN days_left <= 14 THEN 14 WHEN days_left <= 30 THEN 30 END AS days_before
+              CASE WHEN days_left <= 0 THEN 0 WHEN days_left <= 7 THEN 7 WHEN days_left <= 14 THEN 14 END AS days_before
          FROM due
      ), ins AS (
        INSERT INTO van_date_reminders (van_id, kind, due_date, days_before)
@@ -78,6 +78,7 @@ export async function sendVanDateReminders(force = false): Promise<void> {
               || ' for ' || v.registration
               || CASE WHEN i.due_date < (now() AT TIME ZONE 'Europe/London')::date
                       THEN ' is overdue (was due ' || to_char(i.due_date, 'DD Mon YYYY') || ')'
+                      WHEN i.due_date = (now() AT TIME ZONE 'Europe/London')::date THEN ' is due today'
                       ELSE ' is due on ' || to_char(i.due_date, 'DD Mon YYYY')
                            || ' (' || (i.due_date - (now() AT TIME ZONE 'Europe/London')::date)
                            || CASE WHEN i.due_date - (now() AT TIME ZONE 'Europe/London')::date = 1 THEN ' day)' ELSE ' days)' END END

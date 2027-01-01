@@ -90,7 +90,7 @@ export default async function VehiclePage({ params, searchParams }: { params: { 
                 <h3 className="text-sm font-semibold text-ink-muted">{k.label}</h3>
                 <p className="text-lg font-semibold">{d.due_date ? fmtDueDate(d.due_date) : "Not set"}</p>
                 <p className={`text-sm font-medium ${look.classes}`}><span aria-hidden="true">{look.symbol} </span>{st.text}</p>
-                <p className="text-xs text-ink-muted">{d.reminders ? "Reminders: 30 and 14 days before" : "Reminders are off"}</p>
+                <p className="text-xs text-ink-muted">{d.reminders ? "Reminders: 14 days, 7 days and on the day" : "Reminders are off"}</p>
                 <div className="mt-2">
                   <FormDialog label={d.due_date ? "Update" : "Set date"} title={`${k.label} due date`} triggerClassName="btn-sm">
                     <DateForm vanId={van.id} kind={k.key} label={k.label} due={d.due_date} reminders={d.reminders} />
@@ -116,7 +116,7 @@ export default async function VehiclePage({ params, searchParams }: { params: { 
                 <dt className="text-ink-muted">Ends</dt>
                 <dd className="font-medium">{wEnd.due_date ? fmtDueDate(wEnd.due_date) : "Not set"}</dd>
                 <dd className={`font-medium ${wLook.classes}`}><span aria-hidden="true">{wLook.symbol} </span>{wText}</dd>
-                <dd className="text-xs text-ink-muted">{wEnd.reminders ? "Reminders: 30 and 14 days before" : "Reminders are off"}</dd>
+                <dd className="text-xs text-ink-muted">{wEnd.reminders ? "Reminders: 14 days, 7 days and on the day" : "Reminders are off"}</dd>
               </div>
               {warranty?.details && <div className="sm:col-span-2"><dt className="text-ink-muted">Covers</dt><dd className="whitespace-pre-line">{warranty.details}</dd></div>}
             </dl>

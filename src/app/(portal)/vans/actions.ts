@@ -154,7 +154,7 @@ export async function setVanActive(id: string, active: boolean) {
 }
 
 /**
- * Set, change or clear one of a van's four key dates, and choose whether reminders are sent (30 and 14 days before).
+ * Set, change or clear one of a van's four key dates, and choose whether reminders are sent (14 days, 7 days and on the day).
  * Changing or clearing a date completes any reminder notifications still open for it.
  */
 export async function saveVanDate(vanId: string, kind: string, _prev: CheckState, fd: FormData): Promise<CheckState> {

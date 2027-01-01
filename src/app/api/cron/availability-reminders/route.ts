@@ -1,5 +1,6 @@
 import { sendAvailabilityPrompts } from "@/lib/availability";
 import { sendVanDateReminders } from "@/lib/vans";
+import { sendRenewalReminders } from "@/lib/reminders";
 import { timingSafeEqual } from "node:crypto";
 
 export const dynamic = "force-dynamic";
@@ -17,5 +18,6 @@ export async function GET(req: Request) {
   if (!secret || a.length !== b.length || !timingSafeEqual(a, b)) return new Response("Not found", { status: 404 });
   const availability = await sendAvailabilityPrompts(true);
   await sendVanDateReminders(true);
+  await sendRenewalReminders(true);
   return Response.json({ ok: true, availability });
 }

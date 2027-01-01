@@ -40,7 +40,7 @@ export function DateForm({ vanId, kind, label, due, reminders }: { vanId: string
       </label>
       <label className="flex min-h-11 items-start gap-2 text-sm font-medium">
         <input type="checkbox" name="reminders" defaultChecked={reminders} className="mt-0.5 h-5 w-5 accent-brand-text" />
-        <span>Send reminders to the administrators 30 days and 14 days before it is due
+        <span>Send reminders to the administrators 14 days before, 7 days before and on the day it is due
           <span className="block font-normal text-ink-muted">They appear in Notifications until the date is updated.</span></span>
       </label>
       <ErrorLine error={state?.error} />
@@ -78,7 +78,7 @@ export function WarrantyForm({ vanId, provider, reference, start, details, end, 
       </label>
       <label className="flex min-h-11 items-start gap-2 text-sm font-medium">
         <input type="checkbox" name="reminders" defaultChecked={reminders} className="mt-0.5 h-5 w-5 accent-brand-text" />
-        <span>Send reminders to the administrators 30 days and 14 days before the warranty ends</span>
+        <span>Send reminders to the administrators 14 days before, 7 days before and on the day the warranty ends</span>
       </label>
       <ErrorLine error={state?.error} />
       <div className="flex flex-wrap gap-2">

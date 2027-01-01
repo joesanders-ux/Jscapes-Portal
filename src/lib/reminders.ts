@@ -42,6 +42,8 @@ type Rule = {
   type: Extract<EventType, "task" | "reminder" | "birthday">;
   adminOnly: boolean;
   notes: string;
+  /** A yearly renewal: administrators also get in-app notifications 14 days before, 7 days before and on the day (see sendRenewalReminders). */
+  renewal?: boolean;
   /** Dates in [from, to] (inclusive) when this reminder appears. `monthDay(y, m)` rules are asked for each month in range. */
   dates: (from: string, to: string) => string[];
 };
@@ -119,13 +121,13 @@ const RULES: Rule[] = [
     notes: "Ensure all new suppliers and account credentials are recorded." },
   { key: "fuel", title: "Check Fuel Reports", type: "task", adminOnly: ADMIN, dates: monthly((y, m) => nthWeekday(y, m, SAT, 1)),
     notes: "- Compare fuel delivery notes to the UK Fuels report\n- Ensure there are no discrepancies" },
-  { key: "ico", title: "ICO Registration Reminder", type: "task", adminOnly: ADMIN, dates: once("2027-12-01"),
+  { key: "ico", title: "ICO Registration Reminder", type: "task", adminOnly: ADMIN, renewal: true, dates: once("2027-12-01"),
     notes: "ICO registration renews soon: take action now." },
   { key: "hs-review", title: "Health and Safety Review", type: "task", adminOnly: ADMIN, dates: inMonths([7], (y, m) => nthWeekday(y, m, SAT, 1)),
     notes: "- Complete annual review of health and safety procedures, policy and risk assessments\n- Notify team of any changes or adjustments\n- Decide and use an external review if required" },
   { key: "web-policies", title: "Website Policy Review", type: "task", adminOnly: ADMIN, dates: inMonths([11], (y, m) => nthWeekday(y, m, SAT, 1)),
     notes: "- Review each policy and update accordingly\n- Ensure all policies align with all other policies, terms and procedures" },
-  { key: "insurance", title: "Insurance Renewal", type: "task", adminOnly: ADMIN, dates: inMonths([3], (y, m) => weekdayBetween(y, m, SAT, 12)),
+  { key: "insurance", title: "Insurance Renewal", type: "task", adminOnly: ADMIN, renewal: true, dates: inMonths([3], (y, m) => weekdayBetween(y, m, SAT, 12)),
     notes: "Review Public and Employee Insurance policies and obtain renewal quotes." },
   // Team birthdays, every year. (A birthday already added by hand on the same day is not shown twice.)
   ...([["Joe", 11, 6], ["Ali", 7, 31], ["Phil", 8, 12], ["Paul", 1, 7], ["Ruth", 5, 20], ["Steve", 7, 3], ["Archie", 7, 12]] as const).map(([name, m, d]): Rule => ({
@@ -176,4 +178,39 @@ export function mergeEvents(saved: CalendarEvent[], generated: CalendarEvent[]):
   return [...saved, ...generated].sort((a, b) =>
     a.event_date.localeCompare(b.event_date) || (a.start_time ?? "").localeCompare(b.start_time ?? "") || a.title.localeCompare(b.title, "en-GB")
   );
+}
+
+const todayLondon = () => new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/London", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
+const fmtDay = (d: string) => new Intl.DateTimeFormat("en-GB", { dateStyle: "long", timeZone: "UTC" }).format(toDate(d));
+let lastRenewalRun = 0;
+
+/**
+ * In-app notifications for the administrators about the yearly renewals on the Calendar (ICO registration and insurance renewal):
+ * one 14 days before, one 7 days before and one on the day. There is no timer in the app, so this runs when an administrator
+ * opens a page (at most every 10 minutes, or straight away when `force` is set, as the optional cron address does). Each
+ * reminder is recorded in renewal_reminders when it is sent, so it is never sent twice. A renewal first seen inside 7 days
+ * gets the 7 day reminder only, and so on. Van road tax, MOT, service, insurance and warranty dates do the same in vans.ts.
+ */
+export async function sendRenewalReminders(force = false): Promise<void> {
+  if (!force && Date.now() - lastRenewalRun < 10 * 60 * 1000) return;
+  lastRenewalRun = Date.now();
+  const today = todayLondon();
+  for (const rule of RULES) {
+    if (!rule.renewal) continue;
+    for (const due of rule.dates(today, addDays(today, 14))) {
+      const left = daysBetween(today, due);
+      const stage = left <= 0 ? 0 : left <= 7 ? 7 : 14;
+      const when = left <= 0 ? "is today" : `is on ${fmtDay(due)} (${left} ${left === 1 ? "day" : "days"})`;
+      const message = `${rule.title} ${when}. ${rule.notes}`;
+      await db().query(
+        `WITH ins AS (
+           INSERT INTO renewal_reminders (rule_key, due_date, days_before) VALUES ($1, $2::date, $3)
+           ON CONFLICT (rule_key, due_date, days_before) DO NOTHING RETURNING id
+         )
+         INSERT INTO notifications (user_id, message, link, ref_id, needs_action)
+         SELECT a.id, $4, '/calendar', i.id, false FROM ins i CROSS JOIN users a WHERE a.role = 'admin' AND a.active`,
+        [rule.key, due, stage, message]
+      );
+    }
+  }
 }
